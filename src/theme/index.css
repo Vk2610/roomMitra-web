@@ -1,0 +1,237 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =========================================================================
+   STRICT GRAYSCALE TOKENS & SWAPPABLE "BRAND" VARIABLE COLLECTION
+   Matches RoomMitra Design 2 Prototype identically
+   ========================================================================= */
+:root {
+  --gray-50: #FAFAFA;
+  --gray-100: #F4F4F5;
+  --gray-200: #E4E4E7;
+  --gray-300: #D4D4D8;
+  --gray-400: #A1A1AA;
+  --gray-500: #71717A;
+  --gray-600: #52525B;
+  --gray-700: #3F3F46;
+  --gray-800: #27272A;
+  --gray-900: #18181B;
+  --white: #FFFFFF;
+
+  /* Brand Variable Collection (Mapped to Grayscale — swap in one place later) */
+  --brand-primary: var(--gray-900);
+  --brand-accent: var(--gray-600);
+  --brand-surface: var(--gray-100);
+  --brand-on-primary: var(--white);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--white);
+  color: var(--gray-900);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Design 2 Shaded Diagonal-Line Texture Header */
+.d2-header-top-sticky {
+  width: 100%;
+  background-color: var(--gray-200);
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(24, 24, 27, 0.032) 0px,
+      rgba(24, 24, 27, 0.032) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    linear-gradient(180deg, var(--gray-200) 0%, #ECECEF 100%);
+  transition: box-shadow 0.2s ease, border-radius 0.2s ease;
+}
+
+.d2-header-top-sticky.is-scrolled {
+  border-bottom: 1px solid var(--gray-300);
+  box-shadow: 0 10px 24px -10px rgba(24, 24, 27, 0.16);
+}
+
+.d2-header-bulge {
+  width: 100%;
+  background-color: var(--gray-100);
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(24, 24, 27, 0.028) 0px,
+      rgba(24, 24, 27, 0.028) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    linear-gradient(180deg, #ECECEF 0%, var(--gray-100) 100%);
+  border-bottom-left-radius: 26px;
+  border-bottom-right-radius: 26px;
+  border-bottom: 1px solid var(--gray-200);
+}
+
+@media (min-width: 640px) {
+  .d2-header-bulge {
+    border-bottom-left-radius: 34px;
+    border-bottom-right-radius: 34px;
+  }
+}
+
+/* Gentle 4px Floating Banner Animation */
+@keyframes gentleFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.float-banner {
+  animation: gentleFloat 3.6s ease-in-out infinite;
+}
+
+/* Continuous SVG Logo Stroke Draw-On Loop */
+@keyframes logoDrawLoop {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0.35;
+  }
+  45% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  75% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0.35;
+  }
+}
+.logo-draw-path {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: logoDrawLoop 3.2s ease-in-out infinite;
+}
+
+/* Card press 0.98 scale & hover lift */
+.pressable-card {
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.pressable-card:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) {
+  .hover-photo-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px -10px rgba(24, 24, 27, 0.16);
+  }
+}
+.hover-photo-card:active {
+  transform: scale(0.98);
+}
+
+/* Strict Grayscale Filter for Any Uploaded Photos */
+.photo-grayscale {
+  filter: grayscale(100%) contrast(1.06);
+}
+
+/* Range Slider Styling (Grayscale Only) */
+input[type='range'].gray-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--gray-200);
+  outline: none;
+}
+input[type='range'].gray-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--gray-900);
+  border: 3px solid var(--white);
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.28);
+  cursor: pointer;
+}
+input[type='range'].gray-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--gray-900);
+  border: 3px solid var(--white);
+  box-shadow: 0 2px 8px rgba(24, 24, 27, 0.28);
+  cursor: pointer;
+}
+
+/* Split Concave Floating Bottom Navigation (Responsive from 320px to 767px) */
+.split-nav-wrap {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-width: 420px;
+  margin: 0 auto;
+  height: 82px;
+  pointer-events: none;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+}
+.split-nav-wing {
+  position: relative;
+  width: clamp(106px, 35vw, 144px);
+  height: 62px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  filter: drop-shadow(0 8px 18px rgba(24, 24, 27, 0.14));
+}
+.split-nav-wing-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.split-nav-center {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: -1px;
+  flex-shrink: 0;
+}
