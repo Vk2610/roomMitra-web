@@ -1,7 +1,8 @@
+import { X } from 'lucide-react';
+import { ModalFrame } from '../../../components/ui/ModalFrame';
 import React, { useEffect, useState } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import * as messApi from '../api/messApi';
-import { CloseIcon } from '../../../components/ui/Icons';
 
 export function EditMessModal() {
   const {
@@ -34,65 +35,67 @@ export function EditMessModal() {
   const mess = editTarget.item;
 
   return (
-    <div
+    <ModalFrame
+      label="Edit Mess"
       onClick={(e) => {
         if (e.target === e.currentTarget) setActiveModal(null);
       }}
-      className="fixed inset-0 z-[70] bg-gray-900/55 flex items-center justify-center p-4"
+      className="z-[70]"
     >
-      <div className="w-full max-w-[440px] bg-white rounded-[26px] border border-gray-200 p-6 space-y-4 shadow-2xl">
+      <div className="dialog-body EditMessModal">
         <div className="flex items-center justify-between">
-          <h3 className="text-[18px] font-bold text-gray-900">Edit Mess</h3>
+          <h3 className="text-[18px] font-bold text-[#1c2423]">Edit Mess</h3>
           <button
+            aria-label="Close"
             type="button"
             onClick={() => setActiveModal(null)}
-            className="w-9 h-9 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center"
+            className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] flex items-center justify-center"
           >
-            <CloseIcon size={16} />
+            <X size={16} />
           </button>
         </div>
         <div>
-          <label className="block text-[13px] font-semibold text-gray-900 mb-1">Timings</label>
+          <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">Timings</label>
           <input
             type="text"
             value={editMessTimings}
             onChange={(e) => setEditMessTimings(e.target.value)}
-            className="w-full h-11 px-4 rounded-full bg-gray-50 border border-gray-300 text-[14px]"
+            className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[13px] font-semibold text-gray-900 mb-1">
+            <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
               Daily Rate (₹)
             </label>
             <input
               type="number"
               value={editMessDailyRate}
               onChange={(e) => setEditMessDailyRate(Number(e.target.value))}
-              className="w-full h-11 px-4 rounded-full bg-gray-50 border border-gray-300 text-[14px]"
+              className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
             />
           </div>
           <div>
-            <label className="block text-[13px] font-semibold text-gray-900 mb-1">
+            <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
               Monthly Tiffin (₹)
             </label>
             <input
               type="number"
               value={editMessTiffinRate}
               onChange={(e) => setEditMessTiffinRate(Number(e.target.value))}
-              className="w-full h-11 px-4 rounded-full bg-gray-50 border border-gray-300 text-[14px]"
+              className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
             />
           </div>
         </div>
         <div>
-          <label className="block text-[13px] font-semibold text-gray-900 mb-1">
+          <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
             Menu Highlight
           </label>
           <input
             type="text"
             value={editMessMenu}
             onChange={(e) => setEditMessMenu(e.target.value)}
-            className="w-full h-11 px-4 rounded-full bg-gray-50 border border-gray-300 text-[14px]"
+            className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
           />
         </div>
         <button
@@ -110,7 +113,10 @@ export function EditMessModal() {
               });
               setActiveModal(null);
               setEditTarget(null);
-              await Promise.allSettled([refreshAuthenticatedData(), refreshMesses(city, '', 'All')]);
+              await Promise.allSettled([
+                refreshAuthenticatedData(),
+                refreshMesses(city, '', 'All'),
+              ]);
               showToast('Mess details updated');
             } catch (err) {
               showToast(err instanceof Error ? err.message : 'Update failed');
@@ -118,11 +124,11 @@ export function EditMessModal() {
               setEditSaving(false);
             }
           }}
-          className="w-full h-11 rounded-full bg-gray-900 text-white text-[14px] font-semibold"
+          className="w-full h-11 rounded-lg bg-brand text-white text-[14px] font-semibold"
         >
           {editSaving ? 'Saving…' : 'Save Mess Changes'}
         </button>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

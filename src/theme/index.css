@@ -7,16 +7,16 @@
    Matches RoomMitra Design 2 Prototype identically
    ========================================================================= */
 :root {
-  --gray-50: #FAFAFA;
-  --gray-100: #F4F4F5;
-  --gray-200: #E4E4E7;
-  --gray-300: #D4D4D8;
-  --gray-400: #A1A1AA;
-  --gray-500: #71717A;
-  --gray-600: #52525B;
-  --gray-700: #3F3F46;
-  --gray-800: #27272A;
-  --gray-900: #18181B;
+  --gray-50: #FAF6E8;
+  --gray-100: #E8EFDF;
+  --gray-200: #E5E2D8;
+  --gray-300: #C1C9B8;
+  --gray-400: #737B70;
+  --gray-500: #626B60;
+  --gray-600: #505A4D;
+  --gray-700: #3F493D;
+  --gray-800: #303A30;
+  --gray-900: #202820;
   --white: #FFFFFF;
 
   /* Brand Variable Collection (Mapped to Grayscale — swap in one place later) */
@@ -157,7 +157,7 @@ body,
 
 /* Strict Grayscale Filter for Any Uploaded Photos */
 .photo-grayscale {
-  filter: grayscale(100%) contrast(1.06);
+  filter: none;
 }
 
 /* Range Slider Styling (Grayscale Only) */
@@ -235,3 +235,43 @@ input[type='range'].gray-slider::-moz-range-thumb {
   margin-bottom: -1px;
   flex-shrink: 0;
 }
+
+
+/* RoomMitra shared brand and contextual discovery themes. */
+:root {
+  --canvas: #FAF6E8;
+  --brand-primary: #0F3D2E;
+  --brand-accent: #7E9B3A;
+  --brand-surface: #E8EFDF;
+  --action-rgb: 15 61 46;
+  --action-hover-rgb: 9 46 34;
+  --section-soft: #E8EFDF;
+  --section-border: #DCE5D5;
+}
+.theme-mess {
+  --action-rgb: 180 83 50;
+  --action-hover-rgb: 148 63 36;
+  --section-soft: #F8E6D5;
+  --section-border: #EBD8C5;
+}
+html, body, #root { background: var(--canvas); }
+.d2-header-top-sticky, .d2-header-bulge {
+  background: var(--canvas);
+  border-color: var(--section-border);
+}
+footer { --action-rgb: 15 61 46; --section-soft: #E8EFDF; }
+.theme-mess .bg-gray-100 { background-color: var(--section-soft); }
+.theme-mess .border-gray-200 { border-color: var(--section-border); }
+:focus-visible { outline: 3px solid rgb(var(--action-rgb)); outline-offset: 3px; }
+::selection { background: #E8EFDF; color: #0F3D2E; }
+input, textarea, select { accent-color: rgb(var(--action-rgb)); caret-color: rgb(var(--action-rgb)); }
+input::placeholder, textarea::placeholder { color: #626B60; opacity: 1; }
+input[type='range'].gray-slider::-webkit-slider-thumb { background: rgb(var(--action-rgb)); }
+input[type='range'].gray-slider::-moz-range-thumb { background: rgb(var(--action-rgb)); }
+.float-banner { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Keep inline Lucide glyphs on the text baseline after Tailwind's SVG reset. */
+svg:where(.lucide) { display: inline-block; vertical-align: -0.16em; flex-shrink: 0; }

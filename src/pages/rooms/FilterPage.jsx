@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import {
@@ -9,7 +10,6 @@ import {
 } from '../../lib/constants';
 import { createDefaultFilters, getFilteredListings } from '../../lib/filterEngine';
 import { formatINR } from '../../lib/formatters';
-import { CloseIcon } from '../../components/ui/Icons';
 
 export function FilterPage() {
   const {
@@ -30,7 +30,7 @@ export function FilterPage() {
     searchQuery,
     resultsCategory,
     draftFilters,
-    'relevance'
+    'relevance',
   ).length;
 
   const toggleMulti = (key, val) => {
@@ -57,18 +57,18 @@ export function FilterPage() {
   };
 
   return (
-    <div className="bg-gray-50 min-h-[calc(100vh-70px)] py-5 sm:py-6 px-3.5 sm:px-6 lg:px-8 xl:px-10">
-      <div className="w-full bg-white rounded-[24px] border border-gray-200 shadow-[0_8px_28px_rgba(24,24,27,0.06)] overflow-hidden">
+    <div className="market">
+      <div className="filter-editor market-width">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div className="py-4 border-b border-gray-200 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={navigateBack}
               aria-label="Close filters"
-              className="w-10 h-10 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center text-gray-900 hover:bg-gray-200"
+              className="w-10 h-10 rounded-lg flex items-center justify-center text-gray-900 hover:bg-gray-200"
             >
-              <CloseIcon size={18} />
+              <X size={18} />
             </button>
             <div>
               <h1 className="text-[20px] font-bold text-gray-900 leading-none">Filters</h1>
@@ -87,12 +87,12 @@ export function FilterPage() {
         </div>
 
         {/* Filter Controls (2-column grid on desktop) */}
-        <div className="p-5 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
+        <div className="filter-fields">
           {/* Budget Slider */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <label className="text-[15.5px] font-semibold text-gray-900">Monthly Budget</label>
-              <span className="px-3 py-1 rounded-full bg-gray-900 text-white text-[13px] font-semibold">
+              <span className="text-brand text-[13px] font-semibold">
                 {draftFilters.maxBudget >= 16000
                   ? 'Any budget'
                   : `Up to ${formatINR(draftFilters.maxBudget)}/mo`}
@@ -100,6 +100,7 @@ export function FilterPage() {
             </div>
             <input
               type="range"
+              aria-label="Monthly Budget"
               min="2500"
               max="16000"
               step="500"
@@ -129,10 +130,11 @@ export function FilterPage() {
                     key={rt}
                     type="button"
                     onClick={() => toggleMulti('roomTypes', rt)}
-                    className={`px-4 py-2 rounded-full text-[13.5px] font-medium border transition-colors ${
+                    aria-pressed={active}
+                    className={`px-4 py-2 rounded-lg text-[13.5px] font-medium border transition-colors ${
                       active
-                        ? 'bg-gray-900 text-white border-gray-900'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                        ? 'bg-brand-soft text-brand border-brand'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
                     }`}
                   >
                     {rt}
@@ -153,10 +155,11 @@ export function FilterPage() {
                     key={pref}
                     type="button"
                     onClick={() => setDraftFilters((prev) => ({ ...prev, preferredFor: pref }))}
-                    className={`px-4 py-2 rounded-full text-[13.5px] font-medium border transition-colors ${
+                    aria-pressed={active}
+                    className={`px-4 py-2 rounded-lg text-[13.5px] font-medium border transition-colors ${
                       active
-                        ? 'bg-gray-900 text-white border-gray-900'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                        ? 'bg-brand-soft text-brand border-brand'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
                     }`}
                   >
                     {pref}
@@ -177,10 +180,11 @@ export function FilterPage() {
                     key={fn}
                     type="button"
                     onClick={() => toggleMulti('furnishing', fn)}
-                    className={`px-4 py-2 rounded-full text-[13.5px] font-medium border transition-colors ${
+                    aria-pressed={active}
+                    className={`px-4 py-2 rounded-lg text-[13.5px] font-medium border transition-colors ${
                       active
-                        ? 'bg-gray-900 text-white border-gray-900'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                        ? 'bg-brand-soft text-brand border-brand'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
                     }`}
                   >
                     {fn}
@@ -208,10 +212,11 @@ export function FilterPage() {
                         maxDistance: d.val === 'Any' ? 'Any' : Number(d.val),
                       }))
                     }
-                    className={`px-4 py-2 rounded-full text-[13.5px] font-medium border transition-colors ${
+                    aria-pressed={active}
+                    className={`px-4 py-2 rounded-lg text-[13.5px] font-medium border transition-colors ${
                       active
-                        ? 'bg-gray-900 text-white border-gray-900'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                        ? 'bg-brand-soft text-brand border-brand'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
                     }`}
                   >
                     {d.label}
@@ -232,10 +237,11 @@ export function FilterPage() {
                     key={am}
                     type="button"
                     onClick={() => toggleMulti('amenities', am)}
-                    className={`px-4 py-2 rounded-full text-[13.5px] font-medium border transition-colors ${
+                    aria-pressed={active}
+                    className={`px-4 py-2 rounded-lg text-[13.5px] font-medium border transition-colors ${
                       active
-                        ? 'bg-gray-900 text-white border-gray-900'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                        ? 'bg-brand-soft text-brand border-brand'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
                     }`}
                   >
                     {am}
@@ -251,7 +257,7 @@ export function FilterPage() {
             onClick={() =>
               setDraftFilters((prev) => ({ ...prev, verifiedOnly: !prev.verifiedOnly }))
             }
-            className="lg:col-span-2 w-full p-4 rounded-[18px] bg-gray-50 border border-gray-200 flex items-center justify-between text-left"
+            className="w-full py-4 flex items-center justify-between text-left"
           >
             <div>
               <p className="text-[15px] font-semibold text-gray-900">Verified listings only</p>
@@ -259,7 +265,7 @@ export function FilterPage() {
             </div>
             <span
               className={`w-12 h-7 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                draftFilters.verifiedOnly ? 'bg-gray-900' : 'bg-gray-300'
+                draftFilters.verifiedOnly ? 'bg-brand' : 'bg-gray-300'
               }`}
             >
               <span
@@ -272,11 +278,11 @@ export function FilterPage() {
         </div>
 
         {/* Footer CTA */}
-        <div className="px-5 py-4 border-t border-gray-200 bg-white">
+        <div className="sticky bottom-0 py-4 border-t border-gray-200 bg-white flex justify-end">
           <button
             type="button"
             onClick={applyFilters}
-            className="w-full h-12 rounded-full bg-gray-900 text-white text-[15px] font-semibold hover:bg-gray-800 active:scale-[0.99]"
+            className="w-full sm:w-auto px-8 h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.99]"
           >
             Show {matchCount} {matchCount === 1 ? 'Property' : 'Properties'}
           </button>

@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react';
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import { createDefaultFilters } from '../lib/filterEngine';
 import * as authApi from '../features/auth/api/authApi';
@@ -45,7 +46,7 @@ const api = {
   ...reviewReportApi,
 };
 
-const AppStateContext = createContext(null);
+export const AppStateContext = createContext(null);
 
 const ACTIVE_CITY_KEY = 'roommitra_active_city';
 
@@ -997,7 +998,7 @@ export function AppStateProvider({ children }) {
           refreshMesses(cityRef.current, messSearchDraft, messDietFilter);
         }
       }, 450);
-      showToast(`Rated ${stars}★ — Thanks for your feedback!`);
+      showToast(<>Rated {stars}<Star size={14} fill="currentColor" /> — Thanks for your feedback!</>);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not submit review');
     }

@@ -23,18 +23,20 @@ import { ProfilePage } from './pages/account/ProfilePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 function RoomMitraShell() {
-  const { activeScreen, isInitialLoading, loadProgress, isActionLoading, actionProgress, skipInitialLoader } =
-    useAppState();
+  const {
+    activeScreen,
+    isInitialLoading,
+    loadProgress,
+    isActionLoading,
+    actionProgress,
+    skipInitialLoader,
+  } = useAppState();
   const isLoaderPreview =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('loader') === '1';
 
   const activeDone = !isLoaderPreview && !isInitialLoading && !isActionLoading;
-  const activeProgress = isLoaderPreview
-    ? null
-    : isInitialLoading
-    ? loadProgress
-    : actionProgress;
+  const activeProgress = isLoaderPreview ? null : isInitialLoading ? loadProgress : actionProgress;
 
   const renderScreen = () => {
     switch (activeScreen) {

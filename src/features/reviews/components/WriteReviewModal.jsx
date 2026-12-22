@@ -1,7 +1,8 @@
+import { Star, X } from 'lucide-react';
+import { ModalFrame } from '../../../components/ui/ModalFrame';
 import React from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import { RATING_LABELS, RATING_TAGS } from '../../../lib/constants';
-import { CloseIcon } from '../../../components/ui/Icons';
 
 export function WriteReviewModal() {
   const { ratingModal, setRatingModal, submitRating, listings, messes } = useAppState();
@@ -14,46 +15,50 @@ export function WriteReviewModal() {
   const title = item ? (isMess ? item.name : item.title) : 'Rate Listing';
 
   return (
-    <div
+    <ModalFrame
+      label="Write Review"
       onClick={(e) => {
         if (e.target === e.currentTarget) setRatingModal(null);
       }}
-      className="fixed inset-0 z-[65] bg-gray-900/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+      className="z-[65]"
     >
-      <div className="w-full max-w-[460px] max-h-[90vh] overflow-y-auto no-scrollbar bg-white rounded-[26px] border border-gray-300 p-5 sm:p-6 shadow-[0_24px_52px_rgba(24,24,27,0.28)] space-y-4">
+      <div className="dialog-body WriteReviewModal">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#606866]">
               {isMess ? 'Rate This Mess' : 'Rate This Room'}
             </p>
-            <h3 className="text-[18px] font-bold text-gray-900 truncate mt-0.5">{title}</h3>
+            <h3 className="text-[18px] font-bold text-[#1c2423] truncate mt-0.5">{title}</h3>
           </div>
           <button
+            aria-label="Close"
             type="button"
             onClick={() => setRatingModal(null)}
-            className="w-9 h-9 rounded-full bg-gray-100 border border-gray-200 text-gray-900 flex items-center justify-center shrink-0"
+            className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] text-[#1c2423] flex items-center justify-center shrink-0"
           >
-            <CloseIcon size={16} />
+            <X size={16} />
           </button>
         </div>
 
         <div className="text-center space-y-2">
-          <p className="text-[14.5px] font-semibold text-gray-900">How was your experience?</p>
-          <div className="flex items-center justify-center gap-2.5">
+          <p className="text-[15px] font-semibold text-[#1c2423]">How was your experience?</p>
+          <div className="flex items-center justify-center gap-2">
             {[1, 2, 3, 4, 5].map((star) => {
               const filled = star <= ratingModal.stars;
               return (
                 <button
                   key={star}
+                  aria-label={`${star} stars`}
+                  aria-pressed={filled}
                   type="button"
                   onClick={() => setRatingModal((prev) => ({ ...prev, stars: star }))}
-                  className={`w-12 h-12 rounded-[14px] border flex items-center justify-center text-[22px] transition-all active:scale-90 ${
+                  className={`w-12 h-12 rounded-lg border flex items-center justify-center text-[22px] transition-all active:scale-90 ${
                     filled
-                      ? 'bg-gray-900 text-white border-gray-900'
-                      : 'bg-gray-100 text-gray-600 border-gray-300 hover:border-gray-600'
+                      ? 'bg-brand text-white border-brand'
+                      : 'bg-[#f1f4f3] text-[#525c59] border-[#c6cfcb] hover:border-gray-600'
                   }`}
                 >
-                  {filled ? '★' : '☆'}
+                  <Star size={24} fill={filled ? "currentColor" : "none"} />
                 </button>
               );
             })}
@@ -69,6 +74,7 @@ export function WriteReviewModal() {
             return (
               <button
                 key={tag}
+                aria-pressed={active}
                 type="button"
                 onClick={() =>
                   setRatingModal((prev) => {
@@ -79,10 +85,10 @@ export function WriteReviewModal() {
                     };
                   })
                 }
-                className={`px-3 py-1.5 rounded-full text-[12.5px] font-medium border ${
+                className={`px-3 py-1.5 rounded-lg text-[13px] font-medium border ${
                   active
-                    ? 'bg-gray-900 text-white border-gray-900'
-                    : 'bg-gray-50 text-gray-700 border-gray-200'
+                    ? 'bg-brand text-white border-brand'
+                    : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
                 }`}
               >
                 {tag}
@@ -96,19 +102,19 @@ export function WriteReviewModal() {
           value={ratingModal.note}
           onChange={(e) => setRatingModal((prev) => ({ ...prev, note: e.target.value }))}
           placeholder="Add a quick review note (optional)…"
-          className="w-full h-11 px-4 rounded-full bg-gray-50 border border-gray-300 text-[13.5px] text-gray-900 focus:border-gray-900 focus:outline-none"
+          className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] text-[#1c2423] focus:border-brand focus:outline-none"
         />
 
         <button
           type="button"
           onClick={submitRating}
-          className={`w-full h-12 rounded-full text-white text-[14.5px] font-semibold active:scale-[0.98] ${
-            ratingModal.stars > 0 ? 'bg-gray-900 hover:bg-gray-800' : 'bg-gray-400'
+          className={`w-full h-12 rounded-lg text-white text-[15px] font-semibold active:scale-[0.98] ${
+            ratingModal.stars > 0 ? 'bg-brand hover:bg-brand-hover' : 'bg-gray-400'
           }`}
         >
-          {ratingModal.stars > 0 ? `Submit ${ratingModal.stars}★ Rating` : 'Submit Rating'}
+          {ratingModal.stars > 0 ? <>Submit {ratingModal.stars}<Star size={14} fill="currentColor" /> Rating</> : 'Submit Rating'}
         </button>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

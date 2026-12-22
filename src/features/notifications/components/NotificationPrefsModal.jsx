@@ -1,7 +1,8 @@
+import { X } from 'lucide-react';
+import { ModalFrame } from '../../../components/ui/ModalFrame';
 import React from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import * as notificationApi from '../api/notificationApi';
-import { CloseIcon } from '../../../components/ui/Icons';
 
 export function NotificationPrefsModal() {
   const { activeModal, setActiveModal, notifPreferences, setNotifPreferences, showToast } =
@@ -26,21 +27,23 @@ export function NotificationPrefsModal() {
   };
 
   return (
-    <div
+    <ModalFrame
+      label="Notification Prefs"
       onClick={(e) => {
         if (e.target === e.currentTarget) setActiveModal(null);
       }}
-      className="fixed inset-0 z-[70] bg-gray-900/55 flex items-center justify-center p-4"
+      className="z-[70]"
     >
-      <div className="w-full max-w-[440px] bg-white rounded-[26px] border border-gray-200 p-6 space-y-4 shadow-2xl">
+      <div className="dialog-body NotificationPrefsModal">
         <div className="flex items-center justify-between">
-          <h3 className="text-[18px] font-bold text-gray-900">Alert Settings</h3>
+          <h3 className="text-[18px] font-bold text-[#1c2423]">Alert Settings</h3>
           <button
+            aria-label="Close"
             type="button"
             onClick={() => setActiveModal(null)}
-            className="w-9 h-9 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center"
+            className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] flex items-center justify-center"
           >
-            <CloseIcon size={16} />
+            <X size={16} />
           </button>
         </div>
         {[
@@ -58,17 +61,19 @@ export function NotificationPrefsModal() {
         ].map(([key, title, desc]) => (
           <button
             key={key}
+            role="switch"
+            aria-checked={Boolean(notifPreferences[key])}
             type="button"
             onClick={() => togglePref(key)}
-            className="w-full p-3.5 rounded-[16px] bg-gray-50 border border-gray-200 flex items-center justify-between text-left gap-3"
+            className="w-full p-4 rounded-lg bg-[#f7f8f8] border border-[#e3e6e5] flex items-center justify-between text-left gap-3"
           >
             <div>
-              <p className="text-[14px] font-semibold text-gray-900">{title}</p>
-              <p className="text-[12px] text-gray-500">{desc}</p>
+              <p className="text-[14px] font-semibold text-[#1c2423]">{title}</p>
+              <p className="text-[12px] text-[#606866]">{desc}</p>
             </div>
             <span
               className={`w-11 h-6 rounded-full p-0.5 flex items-center shrink-0 transition-colors ${
-                notifPreferences[key] ? 'bg-gray-900' : 'bg-gray-300'
+                notifPreferences[key] ? 'bg-brand' : 'bg-gray-300'
               }`}
             >
               <span
@@ -80,6 +85,6 @@ export function NotificationPrefsModal() {
           </button>
         ))}
       </div>
-    </div>
+    </ModalFrame>
   );
 }

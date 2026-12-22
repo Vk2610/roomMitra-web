@@ -1,8 +1,13 @@
+import { BadgeCheck, Camera, Heart, MapPin, Star } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
-import { formatINR, formatVacancy, formatVacancyShort, getListingPhotos } from '../../../lib/formatters';
+import {
+  formatINR,
+  formatVacancy,
+  formatVacancyShort,
+  getListingPhotos,
+} from '../../../lib/formatters';
 import { RoomPhotoVisual } from '../../../components/ui/RoomVisual';
-import { CameraIcon, HeartIcon, PinIcon, StarIcon, VerifiedIcon } from '../../../components/ui/Icons';
 
 function useHoverPhotoCycle(photos) {
   const [photoIdx, setPhotoIdx] = useState(0);
@@ -33,96 +38,90 @@ function useHoverPhotoCycle(photos) {
 }
 
 export function PortraitCard({ item }) {
-  const { savedIds, toggleSave, openRating, setHoverPeek, openDetail } = useAppState();
-  const isLiked = savedIds.has(item.id);
+  return <DiscoveryCard item={item} compact />;
+}
+
+function DiscoveryCard({ item, compact = false, showFurnishing = true, isPreview = false }) {
+  const { city, savedIds, toggleSave, openRating, setHoverPeek, openDetail } = useAppState();
   const photos = getListingPhotos(item);
   const { photoIdx, startCycle, stopCycle } = useHoverPhotoCycle(photos);
-  const activePhoto = photos[photoIdx];
+  const photo = photos[photoIdx] || { kind: 'room' };
+  const saved = savedIds.has(item.id);
+  const details = compact
+    ? [item.roomType, formatVacancyShort(item.vacancy)]
+    : [item.roomType, formatVacancy(item.vacancy), item.gender, showFurnishing && item.furnishing];
 
   return (
     <article
-      onClick={() => openDetail(item.id)}
+      className="stay"
+      inert={isPreview || undefined}
       onMouseEnter={startCycle}
       onMouseLeave={stopCycle}
-      className="pressable-card hover-photo-card relative w-[166px] sm:w-[184px] md:w-[198px] lg:min-w-[186px] lg:flex-1 h-[236px] sm:h-[250px] rounded-[22px] border border-gray-300 overflow-hidden shrink-0 flex flex-col justify-between p-2.5 sm:p-3 bg-gray-200 snap-start"
     >
-      <div className="absolute inset-0">
-        <RoomPhotoVisual photo={activePhoto} />
-      </div>
-      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-gray-900/35 to-transparent pointer-events-none" />
-
-      {/* Top Row: Locality Chip + Heart Toggle */}
-      <div className="relative z-10 flex items-center justify-between gap-1.5">
-        <span className="max-w-[108px] sm:max-w-[120px] px-2.5 py-0.5 rounded-full bg-white/95 border border-gray-200 text-[11px] font-semibold text-gray-800 truncate">
-          {item.locality}
-        </span>
+      <div className="stay-image">
+        <RoomPhotoVisual photo={photo} />
         <button
-          type="button"
-          aria-label="Save room"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleSave(item.id);
-          }}
-          className={`w-8 h-8 rounded-full bg-white/95 border border-gray-200 flex items-center justify-center shrink-0 active:scale-90 ${
-            isLiked ? 'text-gray-900' : 'text-gray-500'
-          }`}
+          className="save"
+          aria-label={compact ? 'Save room' : 'Save listing'}
+          aria-pressed={saved}
+          onClick={() => toggleSave(item.id)}
         >
-          <HeartIcon size={15} filled={isLiked} />
-        </button>
-      </div>
-
-      {/* Mid Row: Clickable Rating Badge + Hover Photo Count */}
-      <div className="relative z-10 flex items-center justify-between gap-1.5">
-        <button
-          type="button"
-          aria-label="Rate room"
-          onClick={(e) => {
-            e.stopPropagation();
-            openRating(item.id);
-          }}
-          className="px-2.5 py-0.5 rounded-full bg-white/95 border border-gray-300 text-[11.5px] font-bold text-gray-900 inline-flex items-center gap-1 hover:bg-gray-900 hover:text-white active:scale-95 transition-colors"
-        >
-          <StarIcon size={12} /> {item.rating}
+          <Heart size={20} fill={saved ? 'currentColor' : 'none'} />
         </button>
         <button
-          type="button"
+          className="peek"
           aria-label="Hover photo preview"
-          onClick={(e) => {
-            e.stopPropagation();
-            setHoverPeek({ listingId: item.id, photoIndex: 0 });
-          }}
-          className="px-2.5 py-0.5 rounded-full bg-gray-900/85 text-white border border-white/40 text-[11.5px] font-semibold inline-flex items-center gap-1 active:scale-95"
+          onClick={() => setHoverPeek({ listingId: item.id, photoIndex: 0 })}
         >
-          <CameraIcon size={12} /> {photos.length}
+          <Camera size={16} />
+          {photos.length}
+          {!compact &&
+            ` ${photos.length === 1 ? 'Photo' : 'Photos'} · ${photo.uploadedBy || (item.verified ? 'Owner' : 'Tenant')}`}
         </button>
       </div>
-
-      {/* Bottom Overlay: Room-Type + Vacancy + Price + Verified */}
-      <div className="relative z-10 flex flex-col gap-1.5 bg-white/95 rounded-[15px] p-2 sm:p-2.5 border border-gray-200">
-        <div className="flex items-center gap-1 overflow-hidden">
-          <span className="px-2 py-[2px] rounded-full bg-gray-100 border border-gray-200 text-[10.5px] sm:text-[11px] font-semibold text-gray-800 truncate">
-            {item.roomType}
-          </span>
-          <span className="px-2 py-[2px] rounded-full bg-gray-900 text-white text-[10px] sm:text-[10.5px] font-semibold shrink-0">
-            {formatVacancyShort(item.vacancy)}
-          </span>
+      <div className="stay-line">
+        <h3>
+          <button onClick={() => openDetail(item.id)}>
+            {compact ? item.locality : item.title}
+          </button>
+        </h3>
+        <button
+          className="rate"
+          aria-label={compact ? 'Rate room' : 'Rate this room'}
+          onClick={() => openRating(item.id)}
+        >
+          <Star size={14} fill="currentColor" />
+          {item.rating}
+          {!compact && <span>({item.reviews})</span>}
+        </button>
+      </div>
+      {!compact && (
+        <p>
+          {item.locality}, {city} · {item.distance} km
+        </p>
+      )}
+      <p>{details.filter(Boolean).join(' · ')}</p>
+      {!compact && <p>{(item.amenities || []).slice(0, 4).join(' · ')}</p>}
+      <div className="stay-line">
+        <div>
+          <strong>{formatINR(item.price)}</strong>/mo {!compact && <span> · Zero brokerage</span>}
         </div>
-        <div className="flex items-center justify-between gap-1 pt-0.5">
-          <span className="text-[13.5px] sm:text-[14.5px] font-bold text-gray-900 tracking-tight leading-none">
-            {formatINR(item.price)}/mo
+        {item.verified && (
+          <span className="verified" title="Verified">
+            <BadgeCheck size={16} />
+            Verified
           </span>
-          {item.verified && (
-            <span className="text-gray-900 shrink-0" title="Verified">
-              <VerifiedIcon size={15} />
-            </span>
-          )}
-        </div>
+        )}
       </div>
     </article>
   );
 }
 
-export function RichHorizontalCard({ item, showFurnishing = true, isPreview = false }) {
+export function RichHorizontalCard({ discovery, ...props }) {
+  return discovery ? <DiscoveryCard {...props} /> : <StandardCard {...props} />;
+}
+
+function StandardCard({ item, showFurnishing = true, isPreview = false }) {
   const { city, savedIds, toggleSave, openRating, setHoverPeek, openDetail } = useAppState();
   const isLiked = savedIds.has(item.id);
   const displayAmenities = (item.amenities || []).slice(0, 4);
@@ -136,7 +135,7 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
       onClick={() => !isPreview && openDetail(item.id)}
       onMouseEnter={startCycle}
       onMouseLeave={stopCycle}
-      className={`pressable-card hover-photo-card rounded-[22px] bg-white border border-gray-200 overflow-hidden shadow-[0_2px_10px_rgba(24,24,27,0.04)] flex flex-col ${
+      className={`pressable-card hover-photo-card rounded-[16px] bg-white border border-gray-200 overflow-hidden shadow-[0_2px_10px_rgba(24,24,27,0.04)] flex flex-col ${
         isPreview ? 'pointer-events-none' : ''
       }`}
     >
@@ -156,7 +155,7 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
             <span className="px-2.5 sm:px-3 py-1 rounded-full bg-white/95 border border-gray-200 text-[11.5px] sm:text-[12px] font-semibold text-gray-900">
               {item.roomType}
             </span>
-            <span className="px-2.5 sm:px-3 py-1 rounded-full bg-gray-900 text-white text-[11.5px] sm:text-[12px] font-semibold">
+            <span className="px-2.5 sm:px-3 py-1 rounded-full bg-brand text-white text-[11.5px] sm:text-[12px] font-semibold">
               {formatVacancy(item.vacancy)}
             </span>
             <span className="px-2.5 py-1 rounded-full bg-gray-100/95 border border-gray-300 text-[11px] sm:text-[11.5px] font-semibold text-gray-800">
@@ -180,7 +179,7 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
               isLiked ? 'text-gray-900' : 'text-gray-500'
             }`}
           >
-            <HeartIcon size={17} filled={isLiked} />
+            <Heart size={17} fill={isLiked ? 'currentColor' : 'none'} />
           </button>
         </div>
 
@@ -189,7 +188,7 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
           <div className="flex items-center gap-1.5 min-w-0">
             {item.verified && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 border border-gray-200 text-[11.5px] font-semibold text-gray-900 shrink-0">
-                <VerifiedIcon size={13} /> <span className="hidden sm:inline">Verified</span>
+                <BadgeCheck size={16} /> <span className="hidden sm:inline">Verified</span>
               </span>
             )}
             <button
@@ -199,9 +198,9 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
                 e.stopPropagation();
                 if (!isPreview) openRating(item.id);
               }}
-              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full bg-white/95 border border-gray-300 text-[11.5px] sm:text-[12px] font-bold text-gray-900 hover:bg-gray-900 hover:text-white active:scale-95 transition-colors shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full bg-white/95 border border-gray-300 text-[11.5px] sm:text-[12px] font-bold text-gray-900 hover:bg-brand hover:text-white active:scale-95 transition-colors shrink-0"
             >
-              <StarIcon size={12} /> {item.rating}{' '}
+              <Star size={14} fill="currentColor" /> {item.rating}{' '}
               <span className="opacity-75 font-normal">({item.reviews})</span>
             </button>
           </div>
@@ -212,9 +211,9 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
               e.stopPropagation();
               if (!isPreview) setHoverPeek({ listingId: item.id, photoIndex: 0 });
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-gray-900/90 text-white border border-white/40 text-[11.5px] sm:text-[12px] font-semibold hover:bg-gray-800 active:scale-95 shrink-0 max-w-[55%] truncate"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-brand/90 text-white border border-white/40 text-[11.5px] sm:text-[12px] font-semibold hover:bg-brand-hover active:scale-95 shrink-0 max-w-[55%] truncate"
           >
-            <CameraIcon size={13} />
+            <Camera size={16} />
             <span className="truncate">
               {photos.length} {photos.length === 1 ? 'Photo' : 'Photos'} · {uploadedBy}
             </span>
@@ -227,7 +226,7 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
           <div className="min-w-0">
             <h3 className="text-[16px] font-semibold text-gray-900 truncate">{item.title}</h3>
             <p className="text-[13px] text-gray-500 flex items-center gap-1.5 mt-1">
-              <PinIcon size={14} strokeWidth={2} />
+              <MapPin size={16} strokeWidth={2} />
               <span className="truncate">
                 {item.locality}, {city} · {item.distance} km
               </span>
@@ -259,52 +258,32 @@ export function RichHorizontalCard({ item, showFurnishing = true, isPreview = fa
 
 export function CompactRecentCard({ item }) {
   const { myListingIds, setHoverPeek, openDetail } = useAppState();
-  const isMine = myListingIds.includes(item.id);
   const photos = getListingPhotos(item);
-
   return (
-    <article
-      onClick={() => openDetail(item.id)}
-      className="pressable-card rounded-[20px] bg-white border border-gray-200 p-3 sm:p-3.5 flex items-center gap-3.5 shadow-[0_2px_8px_rgba(24,24,27,0.03)] hover:border-gray-300"
-    >
+    <article className="stay recent-stay">
       <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setHoverPeek({ listingId: item.id, photoIndex: 0 });
-        }}
-        className="relative w-[84px] sm:w-[90px] h-[74px] sm:h-[78px] rounded-[14px] overflow-hidden border border-gray-300 bg-gray-200 shrink-0"
+        aria-label={`Preview photos of ${item.title}`}
+        className="recent-image"
+        onClick={() => setHoverPeek({ listingId: item.id, photoIndex: 0 })}
       >
         <RoomPhotoVisual photo={photos[0]} />
-        <span className="absolute bottom-1 right-1 px-1.5 py-[1px] rounded-full bg-gray-900/85 text-white text-[10px] font-bold inline-flex items-center gap-0.5">
-          <CameraIcon size={10} /> {photos.length}
+        <span className="peek">
+          <Camera size={16} />
+          {photos.length}
         </span>
       </button>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold truncate ${
-              isMine
-                ? 'bg-gray-900 text-white'
-                : 'bg-gray-100 text-gray-800 border border-gray-200'
-            }`}
-          >
-            {isMine ? `${item.ownerBadge || 'Posted'} · ` : ''}
-            {item.roomType}
-          </span>
-          <span className="text-[11.5px] text-gray-500 shrink-0">{item.addedLabel || 'New'}</span>
-        </div>
-        <h4 className="text-[15px] font-semibold text-gray-900 truncate mt-1">
-          {item.title}
-        </h4>
-        <div className="flex items-center justify-between gap-2 mt-1">
-          <span className="text-[12.5px] text-gray-500 truncate">
-            {item.locality} · {formatVacancyShort(item.vacancy)}
-          </span>
-          <span className="text-[14.5px] font-bold text-gray-900 shrink-0">
-            {formatINR(item.price)}/mo
-          </span>
-        </div>
+      <div>
+        <p>
+          {myListingIds.includes(item.id) && `${item.ownerBadge || 'Posted'} · `}
+          {item.roomType} · {item.addedLabel || 'New'}
+        </p>
+        <h3>
+          <button onClick={() => openDetail(item.id)}>{item.title}</button>
+        </h3>
+        <p>
+          {item.locality} · {formatVacancyShort(item.vacancy)}
+        </p>
+        <strong>{formatINR(item.price)}/mo</strong>
       </div>
     </article>
   );

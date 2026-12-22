@@ -1,16 +1,20 @@
+import { ArrowRight, Check } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-
-export function RoomitraLoader({ progress: progressProp = null, done = false, onFinished, onSkip }) {
+export function RoomitraLoader({
+  progress: progressProp = null,
+  done = false,
+  onFinished,
+  onSkip,
+}) {
   const rootRef = useRef(null);
+  const checkRef = useRef(null);
   const canvasRef = useRef(null);
   const targetRef = useRef(progressProp);
   const doneRef = useRef(done);
   const [unmounted, setUnmounted] = useState(() => Boolean(done));
   const [isDoneClass, setIsDoneClass] = useState(false);
-
   targetRef.current = progressProp;
   doneRef.current = done;
-
   useEffect(() => {
     if (!done) {
       setUnmounted(false);
@@ -18,22 +22,18 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       return undefined;
     }
     if (unmounted) return undefined;
-
     const fadeTimer = setTimeout(() => {
       setIsDoneClass(true);
     }, 500);
-
     const removeTimer = setTimeout(() => {
       setUnmounted(true);
       if (onFinished) onFinished();
     }, 1050);
-
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(removeTimer);
     };
   }, [done, unmounted, onFinished]);
-
   useEffect(() => {
     if (unmounted) return undefined;
     const root = rootRef.current;
@@ -41,13 +41,23 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
     if (!root || !cv) return undefined;
     const c = cv.getContext('2d');
     if (!c) return undefined;
-
     // ---- Settings from roomitra-loader.html (kept as-is) ----
-    const BRAND = '#5b3df5';
-    const ACCENT = '#ff7a3d';
-    const INK = '#1d1d2b';
+    // Rasterize the same Lucide check for the canvas animation.
+    function checkImage(color) {
+      const icon = checkRef.current.cloneNode(true);
+      icon.setAttribute('stroke', color);
+      const image = new Image();
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(icon));
+      return image;
+    }
+    const signCheck = checkImage('#1c2423');
+    const successCheck = checkImage('#fff');
+    const brandImage = new Image();
+    brandImage.src = import.meta.env.BASE_URL + 'brand/roommitra-wordmark.png';
+    const BRAND = '#0F3D2E';
+    const ACCENT = '#7E9B3A';
+    const INK = '#1c2423';
     const LOOP = 11; // seconds for one full story
-
     let W = 360;
     let H = 640;
     let progress = 0;
@@ -56,7 +66,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
     let reduced = Boolean(motionQuery && motionQuery.matches);
-
     function resize() {
       const w = root.clientWidth || window.innerWidth;
       const h = root.clientHeight || window.innerHeight;
@@ -72,7 +81,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
         hud(7.1);
       }
     }
-
     // ---- helpers ----
     function clamp(v) {
       return Math.max(0, Math.min(1, v));
@@ -123,19 +131,15 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       c.stroke();
     }
     function text(str, x, y, size, color, weight) {
-      c.font = `${weight || 700} ${size}px system-ui,-apple-system,Segoe UI,Roboto,sans-serif`;
+      c.font = `${weight || 700} ${size}px Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillStyle = color;
       c.fillText(str, x, y);
     }
-
     // ---- scenery ----
     function sky(ground, now) {
-      const g = c.createLinearGradient(0, 0, 0, ground);
-      g.addColorStop(0, '#bfe6ff');
-      g.addColorStop(1, '#fff3e2');
-      c.fillStyle = g;
+      c.fillStyle = '#f5f7f6';
       c.fillRect(0, 0, W, H);
       circle(W - 55, 150, 26, '#ffd257');
       for (let i = 0; i < 4; i++) {
@@ -147,7 +151,7 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       }
     }
     function skyline(scroll, ground) {
-      const colors = ['#c9d3f3', '#d8cdf0', '#c4e0e8'];
+      const colors = ['#dfe6e3', '#ccd8d1', '#e3e6e5'];
       const first = Math.floor((scroll * 0.35) / 80) - 1;
       for (let i = first; i < first + W / 80 + 3; i++) {
         const n = ((i % 5) + 5) % 5;
@@ -180,13 +184,15 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       box(x + 8, ground - 68, dw, 68, 2, '#a5663f', INK);
       if (sign) {
         box(x - 40, ground - 140, 80, 22, 6, '#fff', INK);
-        text(sign, x, ground - 129, 12, INK);
+        const booked = sign === 'BOOKED';
+        text(sign, booked ? x - 7 : x, ground - 129, 12, INK);
+        if (booked && signCheck.naturalWidth) c.drawImage(signCheck, x + 19, ground - 136, 14, 14);
       }
     }
     function street(scroll, ground) {
       c.fillStyle = '#d9c9ad';
       c.fillRect(0, ground, W, 24);
-      c.fillStyle = '#56566a';
+      c.fillStyle = '#35463f';
       c.fillRect(0, ground + 24, W, H - ground - 24);
       for (let x = -(scroll % 70); x < W; x += 70) {
         box(x, ground + 52, 36, 6, 3, '#ffe27a');
@@ -196,7 +202,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       line([x, ground, x, ground - 130, x + 20, ground - 138], '#6b6b80', 5);
       circle(x + 23, ground - 134, 7, '#ffe27a');
     }
-
     // ---- the boy ----
     function boy(x, ground, phase, amp, phone, cheer, now) {
       const jump = cheer * Math.abs(Math.sin(now * 8)) * 16;
@@ -204,12 +209,10 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       const hip = ground - 42 - bob - jump;
       const neck = hip - 38;
       const headY = neck - 17;
-
       c.fillStyle = 'rgba(0,0,0,.15)';
       c.beginPath();
       c.ellipse(x, ground + 3, 24 - jump / 3, 5, 0, 0, 7);
       c.fill();
-
       [Math.PI, 0].forEach((o) => {
         const s = Math.sin(phase + o) * amp;
         const lift = Math.max(0, Math.cos(phase + o)) * amp * 12;
@@ -218,17 +221,14 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
         line([x, hip, (x + fx) / 2 + 6 * amp, (hip + fy) / 2, fx, fy], INK, 6);
         line([fx, fy, fx + 9, fy], ACCENT, 7);
       });
-
       box(x - 21, neck + 3, 18, 30, 7, ACCENT, INK);
       line([x, neck, x, hip], INK, 7);
-
       const a = Math.sin(phase) * amp;
       let bx = x + a * 20;
       let by = neck + 36;
       bx = lerp(bx, x - 24, cheer);
       by = lerp(by, neck - 24, cheer);
       line([x, neck + 6, (x + bx) / 2 - 4, (neck + by) / 2 + 4, bx, by], INK, 5);
-
       let hx = x - a * 20;
       let hy = neck + 36;
       hx = lerp(hx, x + 26, phone);
@@ -237,7 +237,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       hy = lerp(hy, neck - 24, cheer);
       line([x, neck + 6, (x + hx) / 2, (neck + hy) / 2 + 9, hx, hy], INK, 5);
       if (phone > 0.3) box(hx - 3, hy - 17, 12, 21, 3, BRAND, INK);
-
       circle(x, headY, 17, '#ffd9b3');
       c.beginPath();
       c.arc(x, headY, 17, 0, 7);
@@ -257,7 +256,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       c.lineWidth = 2;
       c.stroke();
     }
-
     // ---- speech bubble and app screen ----
     function bubble(x, y, str, k) {
       if (k <= 0) return;
@@ -280,7 +278,7 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       box(-83, -118, 166, 236, 17, '#fff');
       text('RoomMitra', 0, -100, 17, BRAND, 800);
       if (!booked) {
-        box(-72, -84, 144, 88, 10, '#eee9ff');
+        box(-72, -84, 144, 88, 10, '#e3ece7');
         box(-45, -45, 90, 40, 3, '#ffcf8a', INK);
         c.beginPath();
         c.moveTo(-52, -45);
@@ -314,7 +312,7 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       } else {
         const q = pop(seg(t, 6.5, 6.95));
         circle(0, -20, 42 * q, '#25b86a');
-        line([-19 * q, -20, -5 * q, -20 + 14 * q, 21 * q, -20 - 14 * q], '#fff', 8);
+        if (successCheck.naturalWidth) c.drawImage(successCheck, -28 * q, -20 - 28 * q, 56 * q, 56 * q);
         text('Room Booked!', 0, 46, 18, INK, 800);
         text('Time to move in', 0, 70, 12, '#777', 500);
       }
@@ -331,7 +329,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       }
       c.globalAlpha = 1;
     }
-
     // ---- one frame of the story at time t ----
     function scene(t, now) {
       const ground = H * 0.74;
@@ -342,19 +339,18 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       sky(ground, now);
       skyline(scroll, ground);
       for (let i = 0; i < 4; i++) lamp(i * 260 + 40 - scroll, ground);
-      house(boyX + 150 - scroll, ground, '#ffe1c2', '#d9534f', 'FULL');
+      house(boyX + 150 - scroll, ground, '#ffe1c2', '#895b46', 'FULL');
       house(boyX + 310 - scroll, ground, '#d6f0d0', '#4a8f7b', 'FULL');
       const homeX = boyX + total + 110;
       house(
         homeX - scroll,
         ground,
-        '#e7dfff',
+        '#e0e9e4',
         BRAND,
-        t > 6.5 ? 'BOOKED ✓' : 'TO LET',
-        seg(t, 9.5, 9.9)
+        t > 6.5 ? 'BOOKED' : 'TO LET',
+        seg(t, 9.5, 9.9),
       );
       street(scroll, ground);
-
       const walking = t < 3 || (t > 8.2 && t < 10.5);
       const amp = t < 3 ? 1 - seg(t, 2.7, 3) : walking ? 1 : 0;
       const phone = ease(seg(t, 3.2, 3.8)) * (1 - seg(t, 7.2, 7.5));
@@ -364,34 +360,23 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       c.globalAlpha = 1 - seg(t, 10.2, 10.5);
       boy(x, ground, (t < 3 ? scroll : t * 110) / 14, amp, phone, cheer, now);
       c.globalAlpha = 1;
-
-      bubble(
-        boyX + 45,
-        ground - 150,
-        'I need a room!',
-        seg(t, 0.6, 0.95) * (1 - seg(t, 2.6, 2.8))
-      );
-      bubble(
-        boyX + 45,
-        ground - 150,
-        'Open RoomMitra',
-        seg(t, 3.4, 3.75) * (1 - seg(t, 4.3, 4.5))
-      );
+      bubble(boyX + 45, ground - 150, 'I need a room!', seg(t, 0.6, 0.95) * (1 - seg(t, 2.6, 2.8)));
+      bubble(boyX + 45, ground - 150, 'Open RoomMitra', seg(t, 3.4, 3.75) * (1 - seg(t, 4.3, 4.5)));
       const appY = Math.max(230, ground - 250);
       app(W / 2 + 55, appY, seg(t, 4.4, 4.9) * (1 - seg(t, 7.3, 7.6)), t);
       confetti(W / 2 + 55, appY, seg(t, 6.6, 8));
-
       const fade = Math.max(seg(t, 10.6, LOOP), 1 - seg(t, 0, 0.35));
       if (fade > 0) {
         c.fillStyle = `rgba(255,255,255,${fade})`;
         c.fillRect(0, 0, W, H);
       }
     }
-
     // ---- title and progress bar ----
     function hud(t) {
-      text('RoomMitra', W / 2, 52, 36, BRAND, 800);
-      text('Rooms for students, made easy', W / 2, 82, 13, '#55556a', 500);
+      if (brandImage.complete && brandImage.naturalWidth)
+        c.drawImage(brandImage, W / 2 - 105, 14, 210, 70);
+      else text('RoomMitra', W / 2, 52, 36, BRAND, 800);
+      text('Rooms for students, made easy', W / 2, 98, 13, '#606866', 500);
       const bw = Math.min(260, W - 80);
       const x = (W - bw) / 2;
       const y = H - 52;
@@ -404,10 +389,9 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
         y + 27,
         13,
         '#fff',
-        600
+        600,
       );
     }
-
     let start = null;
     let last = null;
     function frame(ms) {
@@ -426,7 +410,6 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
         raf = window.requestAnimationFrame(frame);
       }
     }
-
     const onMotionChange = () => {
       reduced = Boolean(motionQuery && motionQuery.matches);
       if (raf) {
@@ -434,7 +417,7 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
         raf = null;
       }
       if (reduced) {
-        progress = doneRef.current ? 1 : targetRef.current ?? 0.65;
+        progress = doneRef.current ? 1 : (targetRef.current ?? 0.65);
         scene(7.1, 0);
         hud(7.1);
       } else {
@@ -442,22 +425,18 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
         raf = window.requestAnimationFrame(frame);
       }
     };
-
     window.addEventListener('resize', resize);
     resize();
-
     if (motionQuery && motionQuery.addEventListener) {
       motionQuery.addEventListener('change', onMotionChange);
     }
-
     if (reduced) {
-      progress = doneRef.current ? 1 : targetRef.current ?? 0.65;
+      progress = doneRef.current ? 1 : (targetRef.current ?? 0.65);
       scene(7.1, 0);
       hud(7.1);
     } else {
       raf = window.requestAnimationFrame(frame);
     }
-
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
@@ -466,27 +445,27 @@ export function RoomitraLoader({ progress: progressProp = null, done = false, on
       }
     };
   }, [unmounted]);
-
   if (unmounted) return null;
-
   return (
     <div
-      ref={rootRef}
       role="status"
       aria-label="RoomMitra is loading"
       style={{ transition: 'opacity .5s' }}
-      className={`fixed inset-0 z-[9999] bg-[#bfe6ff] ${
+      className={`fixed inset-0 z-[9999] bg-white grid place-items-center ${
         isDoneClass ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <canvas ref={canvasRef} className="block w-full h-full" />
+      <div ref={rootRef} className="loading-story">
+        <span hidden><Check ref={checkRef} size={64} /></span>
+        <canvas ref={canvasRef} className="block w-full h-full" />
+      </div>
       {onSkip && !done && (
         <button
           type="button"
           onClick={onSkip}
-          className="fixed top-4 right-4 z-[10000] px-4 py-2 rounded-full bg-white/85 hover:bg-white text-[#1d1d2b] text-[13px] font-semibold border border-[#1d1d2b]/15 shadow-sm backdrop-blur transition-all active:scale-95"
+          className="fixed right-4 top-4 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand"
         >
-          Skip →
+          Skip <ArrowRight size={16} />
         </button>
       )}
     </div>

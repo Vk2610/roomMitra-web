@@ -1,0 +1,15 @@
+/* Reserve the real card's crop while its local image is loading. */
+.discovery-preview img.photo-grayscale:not([data-ready]) {
+  background: #e6e9e8;
+  color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .discovery-preview img.photo-grayscale:not([data-ready]) {
+    animation: preview-skeleton 1s ease-in-out infinite alternate;
+  }
+  @keyframes preview-skeleton {
+    to {
+      background-color: #f4f6f5;
+    }
+  }
+}

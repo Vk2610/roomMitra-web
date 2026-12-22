@@ -1,3 +1,4 @@
+import { Map } from 'lucide-react';
 import React from 'react';
 
 export function RoomPhotoVisual({ photo }) {
@@ -108,30 +109,8 @@ export function RoomPhotoVisual({ photo }) {
 }
 
 export function AnimatedLogoSlot({ size = 'md' }) {
-  const dim = size === 'sm' ? 'w-9 h-9' : 'w-10 h-10';
-  const svgDim = size === 'sm' ? 21 : 23;
-  return (
-    <div
-      className={`${dim} rounded-[10px] border border-dashed border-gray-400 bg-white/80 flex items-center justify-center shrink-0`}
-      title="RoomMitra Logo"
-    >
-      <svg
-        width={svgDim}
-        height={svgDim}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#18181B"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path
-          className="logo-draw-path"
-          d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5Z"
-        />
-      </svg>
-    </div>
-  );
+  return <img src={import.meta.env.BASE_URL + 'brand/roommitra-icon.png'} alt="RoomMitra Logo"
+    className="shrink-0 object-contain" style={{ width: size === 'sm' ? 54 : 60, height: size === 'sm' ? 36 : 40 }} />;
 }
 
 export function MiniMapThumb({ city, onClick }) {
@@ -142,23 +121,7 @@ export function MiniMapThumb({ city, onClick }) {
       aria-label={`Open ${city} map`}
       className="relative w-[112px] h-[112px] sm:w-[126px] sm:h-[126px] rounded-[18px] bg-gray-200 border border-gray-300 overflow-hidden shrink-0 active:scale-95 transition-transform"
     >
-      <svg viewBox="0 0 108 108" className="w-full h-full block">
-        <rect width="108" height="108" fill="#E4E4E7" />
-        <path d="M0 34 H108 M0 74 H108 M36 0 V108 M76 0 V108" stroke="#FAFAFA" strokeWidth="5" />
-        <circle
-          cx="54"
-          cy="54"
-          r="30"
-          fill="rgba(24,24,27,0.06)"
-          stroke="#71717A"
-          strokeWidth="1.2"
-          strokeDasharray="3 3"
-        />
-        <circle cx="28" cy="30" r="4" fill="#52525B" stroke="#FFFFFF" strokeWidth="1.5" />
-        <circle cx="80" cy="36" r="4" fill="#52525B" stroke="#FFFFFF" strokeWidth="1.5" />
-        <circle cx="72" cy="78" r="4" fill="#52525B" stroke="#FFFFFF" strokeWidth="1.5" />
-        <circle cx="54" cy="54" r="6" fill="#18181B" stroke="#FFFFFF" strokeWidth="2" />
-      </svg>
+      <Map size={24} className="absolute inset-0 m-auto text-gray-700" />
       <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-white/95 border border-gray-300 text-[11px] font-semibold text-gray-800">
         {city}
       </span>

@@ -1,8 +1,9 @@
+import { X } from 'lucide-react';
+import { ModalFrame } from '../../../components/ui/ModalFrame';
 import React, { useEffect, useState } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import * as authApi from '../api/authApi';
 import * as uploads from '../../../lib/uploadClient';
-import { CloseIcon } from '../../../components/ui/Icons';
 
 export function EditProfileModal() {
   const { user, activeModal, setActiveModal, updateLocalUser, showToast } = useAppState();
@@ -53,28 +54,27 @@ export function EditProfileModal() {
   };
 
   return (
-    <div
+    <ModalFrame
+      label="Edit Profile"
       onClick={(e) => {
         if (e.target === e.currentTarget) setActiveModal(null);
       }}
-      className="fixed inset-0 z-[70] bg-gray-900/55 flex items-center justify-center p-4"
+      className="z-[70]"
     >
-      <form
-        onSubmit={handleSaveProfile}
-        className="w-full max-w-[420px] bg-white rounded-[26px] border border-gray-200 p-6 space-y-4 shadow-2xl"
-      >
+      <form onSubmit={handleSaveProfile} className="dialog-body EditProfileModal">
         <div className="flex items-center justify-between">
-          <h3 className="text-[19px] font-bold text-gray-900">Edit Profile</h3>
+          <h3 className="text-[19px] font-bold text-[#1c2423]">Edit Profile</h3>
           <button
+            aria-label="Close"
             type="button"
             onClick={() => setActiveModal(null)}
-            className="w-9 h-9 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center"
+            className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] flex items-center justify-center"
           >
-            <CloseIcon size={16} />
+            <X size={16} />
           </button>
         </div>
         <div className="flex items-center gap-3">
-          <label className="cursor-pointer px-4 py-2 rounded-full bg-gray-100 border border-gray-300 text-[13px] font-semibold text-gray-900 hover:border-gray-900">
+          <label className="cursor-pointer px-4 py-2 rounded-lg bg-[#f1f4f3] border border-[#c6cfcb] text-[13px] font-semibold text-[#1c2423] hover:border-brand">
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -83,10 +83,12 @@ export function EditProfileModal() {
             />
             Change Avatar
           </label>
-          {profilePhotoUrl && <span className="text-[12px] text-gray-600 truncate">Photo ready</span>}
+          {profilePhotoUrl && (
+            <span className="text-[12px] text-[#525c59] truncate">Photo ready</span>
+          )}
         </div>
         <div>
-          <label className="block text-[13px] font-semibold text-gray-900 mb-1.5">Full Name</label>
+          <label className="block text-[13px] font-semibold text-[#1c2423] mb-1.5">Full Name</label>
           <input
             type="text"
             required
@@ -94,17 +96,17 @@ export function EditProfileModal() {
             maxLength={120}
             value={profileName}
             onChange={(e) => setProfileName(e.target.value)}
-            className="w-full h-11 px-4 rounded-full bg-gray-50 border border-gray-300 text-[14px] text-gray-900 focus:border-gray-900 focus:outline-none"
+            className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] text-[#1c2423] focus:border-brand focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={profileSaving}
-          className="w-full h-11 rounded-full bg-gray-900 text-white text-[14px] font-semibold disabled:opacity-60"
+          className="w-full h-11 rounded-lg bg-brand text-white text-[14px] font-semibold disabled:opacity-60"
         >
           {profileSaving ? 'Saving…' : 'Save Profile'}
         </button>
       </form>
-    </div>
+    </ModalFrame>
   );
 }

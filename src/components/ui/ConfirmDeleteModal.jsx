@@ -1,3 +1,4 @@
+import { ModalFrame } from './ModalFrame';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as roomApi from '../../features/rooms/api/roomApi';
@@ -19,28 +20,29 @@ export function ConfirmDeleteModal() {
   if (activeModal !== 'confirm-delete' || !deleteTarget) return null;
 
   return (
-    <div
+    <ModalFrame
+      label="Confirm Delete"
       onClick={(e) => {
         if (e.target === e.currentTarget) setActiveModal(null);
       }}
-      className="fixed inset-0 z-[70] bg-gray-900/55 flex items-center justify-center p-4"
+      className="z-[70]"
     >
-      <div className="w-full max-w-[400px] bg-white rounded-[26px] border border-gray-200 p-6 space-y-4 shadow-2xl">
-        <h3 className="text-[18px] font-bold text-gray-900">
+      <div className="dialog-body ConfirmDeleteModal">
+        <h3 className="text-[18px] font-bold text-[#1c2423]">
           Delete {deleteTarget.type === 'mess' ? 'Mess' : 'Room'} Listing?
         </h3>
-        <p className="text-[13.5px] text-gray-600">
+        <p className="text-[14px] text-[#525c59]">
           Are you sure you want to delete{' '}
-          <strong className="text-gray-900">{deleteTarget.title}</strong>?
+          <strong className="text-[#1c2423]">{deleteTarget.title}</strong>?
         </p>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
               setActiveModal(null);
               setDeleteTarget(null);
             }}
-            className="h-11 rounded-full bg-white border border-gray-300 text-gray-900 text-[13.5px] font-semibold"
+            className="h-11 rounded-lg bg-white border border-[#c6cfcb] text-[#1c2423] text-[14px] font-semibold"
           >
             Cancel
           </button>
@@ -65,12 +67,12 @@ export function ConfirmDeleteModal() {
                 showToast(err instanceof Error ? err.message : 'Delete failed');
               }
             }}
-            className="h-11 rounded-full bg-gray-900 text-white text-[13.5px] font-semibold"
+            className="h-11 rounded-lg bg-brand text-white text-[14px] font-semibold"
           >
             Yes, Delete
           </button>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

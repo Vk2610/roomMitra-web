@@ -1,14 +1,14 @@
 export const tokens = {
   colors: {
-    ink: '#18181b',
-    inkMuted: '#52525b',
+    ink: '#202820',
+    inkMuted: '#505a4d',
     surface: '#ffffff',
-    surfaceMuted: '#fafafa',
-    border: '#e4e4e7',
-    borderStrong: '#d4d4d8',
+    surfaceMuted: '#faf6e8',
+    border: '#e5e2d8',
+    borderStrong: '#c1c9b8',
   },
   radii: {
-    card: '22px',
+    card: '16px',
     modal: '26px',
     pill: '9999px',
   },

@@ -1,7 +1,7 @@
+import { ArrowLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as api from '../../features/rooms/api/roomApi';
-import { ArrowLeftIcon, ChevronRightIcon, ClockIcon, CloseIcon, SearchIcon } from '../../components/ui/Icons';
 
 export function SearchPage() {
   const {
@@ -18,9 +18,7 @@ export function SearchPage() {
   } = useAppState();
 
   const q = (searchDraft || '').trim().toLowerCase();
-  const cityMatches = (supportedCities || []).filter((c) =>
-    c.name.toLowerCase().includes(q)
-  );
+  const cityMatches = (supportedCities || []).filter((c) => c.name.toLowerCase().includes(q));
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -28,28 +26,29 @@ export function SearchPage() {
   };
 
   return (
-    <div className="bg-white min-h-[calc(100vh-70px)] pb-16">
-      <div className="w-full px-3.5 sm:px-6 lg:px-8 xl:px-10 pt-5 space-y-6">
+    <div className="market">
+      <div className="market-width search-editor">
         {/* Search Header */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 col-span-full">
           <button
             type="button"
             onClick={navigateBack}
             aria-label="Back"
-            className="w-11 h-11 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center text-gray-900 shrink-0 hover:bg-gray-200"
+            className="w-11 h-11 rounded-lg bg-white flex items-center justify-center text-gray-900 shrink-0 hover:bg-gray-200"
           >
-            <ArrowLeftIcon size={19} />
+            <ArrowLeft size={20} />
           </button>
 
           <form
             onSubmit={handleSubmit}
-            className="flex-1 h-12 sm:h-[52px] rounded-full bg-gray-50 border border-gray-900 pl-4 pr-2 flex items-center gap-2.5"
+            className="flex-1 min-w-0 h-12 sm:h-[52px] rounded-lg bg-white border border-brand pl-4 pr-2 flex items-center gap-2.5"
           >
             <span className="text-gray-700 shrink-0">
-              <SearchIcon size={18} />
+              <Search size={18} />
             </span>
             <input
               type="text"
+              aria-label="Search by city"
               autoFocus
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
@@ -60,15 +59,16 @@ export function SearchPage() {
             {searchDraft && (
               <button
                 type="button"
+                aria-label="Clear search"
                 onClick={() => setSearchDraft('')}
-                className="w-7 h-7 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center shrink-0"
+                className="w-7 h-7 rounded-lg bg-gray-200 text-gray-700 flex items-center justify-center shrink-0"
               >
-                <CloseIcon size={13} />
+                <X size={16} />
               </button>
             )}
             <button
               type="submit"
-              className="h-9 sm:h-10 px-5 rounded-full bg-gray-900 text-white text-[13.5px] font-semibold shrink-0 hover:bg-gray-800"
+              className="h-9 sm:h-10 px-5 rounded-lg bg-brand text-white text-[13.5px] font-semibold shrink-0 hover:bg-brand-hover"
             >
               Search
             </button>
@@ -80,32 +80,32 @@ export function SearchPage() {
           <p className="text-[12px] font-bold uppercase tracking-wider text-gray-500 mb-3">
             Quick Shortcuts
           </p>
-          <div className="flex flex-wrap gap-2.5">
+          <div className="shortcut-list">
             <button
               type="button"
               onClick={() => executeSearch('YCIS College')}
-              className="px-4 py-2 rounded-full bg-gray-100 border border-gray-200 text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
+              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
             >
               Near YCIS College
             </button>
             <button
               type="button"
               onClick={() => executeSearch('Yashoda Technical Campus')}
-              className="px-4 py-2 rounded-full bg-gray-100 border border-gray-200 text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
+              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
             >
               Near Yashoda Campus
             </button>
             <button
               type="button"
               onClick={() => executeSearch('', { maxBudget: 5000 })}
-              className="px-4 py-2 rounded-full bg-gray-100 border border-gray-200 text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
+              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
             >
               Under ₹5,000/mo
             </button>
             <button
               type="button"
               onClick={() => executeSearch('', { category: 'PG', verifiedOnly: true })}
-              className="px-4 py-2 rounded-full bg-gray-100 border border-gray-200 text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
+              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
             >
               Verified PGs
             </button>
@@ -126,7 +126,7 @@ export function SearchPage() {
               All {city}
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
+          <div className="grid">
             {(q ? cityMatches : popularAreas).map((item) => {
               const isCityMatch = Boolean(q);
               const title = item.name;
@@ -137,16 +137,14 @@ export function SearchPage() {
                   key={title}
                   type="button"
                   onClick={() => executeSearch(isCityMatch ? title : city)}
-                  className="p-4 rounded-[18px] bg-gray-50 border border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
+                  className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[15px] font-semibold text-gray-900 truncate">
                       {title}
                     </span>
                     {badge !== '' && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-gray-200 text-[12px] font-bold text-gray-900">
-                        {badge}
-                      </span>
+                      <span className="ml-2 text-[12px] font-bold text-gray-900">{badge}</span>
                     )}
                   </div>
                   <p className="text-[13px] text-gray-500 truncate mt-1">{subtitle}</p>
@@ -174,7 +172,7 @@ export function SearchPage() {
                 Clear
               </button>
             </div>
-            <div className="rounded-[18px] bg-white border border-gray-200 divide-y divide-gray-100 overflow-hidden">
+            <div className="bg-white divide-y divide-gray-100 overflow-hidden">
               {recentSearches.map((term) => (
                 <button
                   key={term}
@@ -183,10 +181,10 @@ export function SearchPage() {
                   className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50"
                 >
                   <span className="text-[14px] font-medium text-gray-800 inline-flex items-center gap-2.5">
-                    <ClockIcon size={16} /> {term}
+                    <Clock size={16} /> {term}
                   </span>
                   <span className="text-gray-400">
-                    <ChevronRightIcon size={17} />
+                    <ChevronRight size={17} />
                   </span>
                 </button>
               ))}
