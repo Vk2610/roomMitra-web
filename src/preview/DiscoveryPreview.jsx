@@ -3,7 +3,8 @@ import { AppStateContext } from '../store/AppStateContext';
 import { createDefaultFilters, getFilteredListings } from '../lib/filterEngine';
 import { Navbar } from '../components/layout/Navbar';
 import { BottomNav } from '../components/layout/BottomNav';
-import { LandingPage } from '../pages/rooms/LandingPage';
+import { SiteHomePage } from '../pages/SiteHomePage';
+import { AboutPage } from '../pages/AboutPage';
 import { HomePage } from '../pages/rooms/HomePage';
 import { SearchPage } from '../pages/rooms/SearchPage';
 import { ResultsPage } from '../pages/rooms/ResultsPage';
@@ -49,7 +50,8 @@ const pages = {
   profile: ['/profile', ProfilePage],
   auth: ['/auth', AuthPage],
   404: ['/404', NotFoundPage],
-  landing: ['/', LandingPage],
+  landing: ['/', SiteHomePage],
+  about: ['/about', AboutPage],
   home: ['/rooms', HomePage],
   results: ['/results', ResultsPage],
   search: ['/search', SearchPage],

@@ -5,7 +5,8 @@ import { BottomNav } from './components/layout/BottomNav';
 import { Modals } from './components/layout/Modals';
 import { FeedbackOverlays } from './features/notifications/components/FeedbackOverlays';
 import { RoomitraLoader } from './components/ui/RoomitraLoader';
-import { LandingPage } from './pages/rooms/LandingPage';
+import { SiteHomePage } from './pages/SiteHomePage';
+import { AboutPage } from './pages/AboutPage';
 import { AuthPage } from './pages/auth/AuthPage';
 import { HomePage } from './pages/rooms/HomePage';
 import { MessPage } from './pages/mess/MessPage';
@@ -41,7 +42,9 @@ function RoomMitraShell() {
   const renderScreen = () => {
     switch (activeScreen) {
       case 'landing':
-        return <LandingPage />;
+        return <SiteHomePage />;
+      case 'about':
+        return <AboutPage />;
       case 'auth':
         return <AuthPage />;
       case 'home':

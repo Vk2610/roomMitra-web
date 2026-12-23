@@ -1,15 +1,66 @@
-import { Bell, ChevronDown, Heart, Map, MapPin, Plus, Search, Send, SlidersHorizontal, UserRound } from 'lucide-react';
-import React from 'react';
+import {
+  Bell,
+  ChevronDown,
+  Heart,
+  LogOut,
+  MapPin,
+  Plus,
+  Search,
+  Send,
+  SlidersHorizontal,
+  UserRound,
+} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { countActiveFilters } from '../../lib/filterEngine';
 import '../../theme/discovery.css';
+import '../../theme/site.css';
 
 export function Navbar() {
-  const { activeScreen, user, savedIds, unreadInboxCount, unreadNotifCount, openAuth, navigateTo } =
-    useAppState();
+  const {
+    activeScreen,
+    user,
+    savedIds,
+    unreadInboxCount,
+    unreadNotifCount,
+    openAuth,
+    logoutUser,
+    navigateTo,
+  } = useAppState();
 
-  const mess = ['mess', 'list-mess'].includes(activeScreen);
-  const discovery = ['landing', 'home', 'results'].includes(activeScreen);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  const isHome = activeScreen === 'landing';
+  const isAbout = activeScreen === 'about';
+  const isMess = ['mess', 'list-mess'].includes(activeScreen);
+  const isRoom = ['home', 'results', 'search', 'filter', 'detail', 'map', 'list-room'].includes(
+    activeScreen,
+  );
+  const discovery = ['landing', 'about', 'home', 'results'].includes(activeScreen);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [activeScreen]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
   const utilities = [
     ['messages', 'Inbox', <Send size={20} />, unreadInboxCount],
     ['notifications', 'Notifications', <Bell size={20} />, unreadNotifCount],
@@ -21,28 +72,36 @@ export function Navbar() {
     ],
   ];
 
+  const handleMenuNav = (screen) => {
+    setMenuOpen(false);
+    navigateTo(screen);
+  };
+
   return (
     <header className="market-header">
       <div className="market-width market-nav">
         <button
           className="wordmark"
           onClick={() => navigateTo('landing')}
-          title="RoomMitra Web · Verified local stays & mess"
+          title="RoomMitra Web · Home"
         >
           <img src={import.meta.env.BASE_URL + 'brand/roommitra-icon.png'} alt="" />
           <span>
             Room<span>Mitra</span>
           </span>
         </button>
-        <nav aria-label="Marketplace" className="market-links">
-          <button aria-current={!mess && activeScreen !== 'map'} onClick={() => navigateTo('home')}>
-            Rooms
+        <nav aria-label="Primary" className="market-links">
+          <button aria-current={isHome} onClick={() => navigateTo('landing')}>
+            Home
           </button>
-          <button aria-current={mess} onClick={() => navigateTo('mess')}>
+          <button aria-current={isAbout} onClick={() => navigateTo('about')}>
+            About
+          </button>
+          <button aria-current={isRoom} onClick={() => navigateTo('home')}>
+            Room
+          </button>
+          <button aria-current={isMess} onClick={() => navigateTo('mess')}>
             Mess
-          </button>
-          <button aria-current={activeScreen === 'map'} onClick={() => navigateTo('map')}>
-            <Map size={16} /> Map
           </button>
         </nav>
         <div className="market-tools">
@@ -57,9 +116,11 @@ export function Navbar() {
           {!discovery && <FilterButton compact />}
           <button
             className="post-link"
-            onClick={() => navigateTo(mess ? 'list-mess' : 'list-room')}
+            title={isMess ? 'Post Mess' : 'List Room'}
+            aria-label={isMess ? 'Post Mess' : 'List Room'}
+            onClick={() => navigateTo(isMess ? 'list-mess' : 'list-room')}
           >
-            <Plus size={20} /> {mess ? 'Post Mess' : 'List Room'}
+            <Plus size={20} /> {isMess ? 'Post Mess' : 'List Room'}
           </button>
           {utilities.map(([screen, label, icon, count]) => (
             <button
@@ -77,10 +138,86 @@ export function Navbar() {
             </button>
           ))}
           {user ? (
-            <button aria-label="Profile" className="account" onClick={() => navigateTo('profile')}>
-              <strong>{user.initials || 'AS'}</strong>
-              <span>{user.name.split(' ')[0]}</span>
-            </button>
+            <div className="rm-profile-wrap" ref={menuRef}>
+              <button
+                type="button"
+                aria-label="Profile menu"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className="rm-profile-trigger"
+                onClick={() => setMenuOpen((prev) => !prev)}
+              >
+                <strong>{user.initials || 'AS'}</strong>
+                <span className="rm-profile-name">{user.name.split(' ')[0]}</span>
+                <ChevronDown size={14} className="rm-profile-chevron" />
+              </button>
+              {menuOpen && (
+                <div className="rm-profile-menu" role="menu" aria-label="Account menu">
+                  <div className="rm-profile-menu-head">
+                    <strong>{user.name}</strong>
+                    {(user.email || user.phone) && <span>{user.email || user.phone}</span>}
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rm-profile-menu-item"
+                    onClick={() => handleMenuNav('profile')}
+                  >
+                    <UserRound size={16} />
+                    <span>Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rm-profile-menu-item"
+                    onClick={() => handleMenuNav('wishlist')}
+                  >
+                    <Heart size={16} />
+                    <span>Wishlist</span>
+                    {savedIds.size > 0 && (
+                      <span className="rm-profile-menu-item-badge">{savedIds.size}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rm-profile-menu-item"
+                    onClick={() => handleMenuNav('messages')}
+                  >
+                    <Send size={16} />
+                    <span>Messages</span>
+                    {unreadInboxCount > 0 && (
+                      <span className="rm-profile-menu-item-badge">{unreadInboxCount}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rm-profile-menu-item"
+                    onClick={() => handleMenuNav('notifications')}
+                  >
+                    <Bell size={16} />
+                    <span>Notifications</span>
+                    {unreadNotifCount > 0 && (
+                      <span className="rm-profile-menu-item-badge">{unreadNotifCount}</span>
+                    )}
+                  </button>
+                  <div className="rm-profile-menu-sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rm-profile-menu-item is-danger"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      logoutUser();
+                    }}
+                  >
+                    <LogOut size={16} />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             <button className="signin" onClick={() => openAuth('signin')}>
               <UserRound size={18} />

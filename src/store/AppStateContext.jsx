@@ -52,6 +52,7 @@ const ACTIVE_CITY_KEY = 'roommitra_active_city';
 
 const PATH_TO_SCREEN = {
   '/': 'landing',
+  '/about': 'about',
   '/rooms': 'home',
   '/home': 'home',
   '/mess': 'mess',
@@ -76,6 +77,7 @@ const PATH_TO_SCREEN = {
 
 const SCREEN_TO_PATH = {
   landing: '/',
+  about: '/about',
   home: '/rooms',
   mess: '/mess',
   search: '/search',

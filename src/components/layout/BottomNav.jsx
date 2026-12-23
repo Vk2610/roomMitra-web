@@ -7,6 +7,7 @@ export function BottomNav() {
 
   const showBottomNav = [
     'landing',
+    'about',
     'home',
     'mess',
     'results',
@@ -17,11 +18,7 @@ export function BottomNav() {
 
   if (!showBottomNav) return null;
 
-  const isHomeActive =
-    activeScreen === 'landing' ||
-    activeScreen === 'home' ||
-    activeScreen === 'mess' ||
-    activeScreen === 'wishlist';
+  const isHomeActive = activeScreen === 'landing';
   const isSearchActive = activeScreen === 'search' || activeScreen === 'results';
   const isInboxActive = activeScreen === 'messages' || activeScreen === 'chat';
   const isProfileActive = activeScreen === 'profile';
@@ -55,7 +52,7 @@ export function BottomNav() {
 
   return (
     <nav aria-label="Mobile" className="mobile-dock">
-      <NavItem target="home" icon={<House size={20} />} label="Home" isActive={isHomeActive} />
+      <NavItem target="landing" icon={<House size={20} />} label="Home" isActive={isHomeActive} />
       <NavItem
         target="search"
         icon={<Search size={20} />}
