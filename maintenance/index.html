@@ -1,116 +1,29 @@
 <!doctype html>
 <html lang="en">
-
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf9f1">
-  <title>RoomMitra | Website under construction</title>
+  <meta name="theme-color" content="#000000">
+  <title>RoomMitra | Launch Film</title>
   <link rel="icon" href="/brand/roommitra-icon.png">
   <style>
-    * {
-      box-sizing: border-box
-    }
-
     body {
       margin: 0;
-      background: #faf9f1;
-      color: #103e32;
-      font-family: system-ui, sans-serif;
+      background: black;
     }
 
-    main {
-      min-height: 100vh;
-      min-height: 100svh;
-      display: grid;
-      justify-items: center;
-      align-content: center;
-      padding: 36px 20px;
-      text-align: center;
-    }
-
-    .brand {
-      font-size: 25px;
-      font-weight: 800;
-      letter-spacing: -1px
-    }
-
-    .brand span {
-      color: #258563
-    }
-
-    svg {
-      width: min(100%, 560px, 74vh);
-      margin: 24px 0
-    }
-
-    strong {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: .15em;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    strong::before,
-    strong::after {
-      content: "";
-      width: 28px;
-      height: 8px;
-      background: repeating-linear-gradient(-60deg, #e69c29 0 4px, transparent 4px 7px);
-    }
-
-    h1 {
-      margin: 16px 0 12px;
-      font-size: clamp(36px, 6vw, 72px);
-      line-height: 1.05;
-      letter-spacing: -.055em
-    }
-
-    p {
-      margin: 0;
-      max-width: 420px;
-      color: #50675d;
-      line-height: 1.6;
-      font-size: 17px
+    video {
+      display: block;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      object-fit: contain;
     }
   </style>
 </head>
-
 <body>
-  <main>
-    <div class="brand">Room<span>Mitra</span></div>
-    <svg viewBox="0 0 560 315" role="img" aria-label="A yellow crane lowers a green roof onto a new home">
-      <circle cx="195" cy="131" r="91" fill="#ffe6a4" />
-      <path fill="#dceadf" d="M40 289v-91h45v24h25v-66h45v133h195V175h36v38h84v-56h35v132Z" />
-      <g stroke="#123f34" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
-        <path d="M40 125h92q-2-15-19-14c-3-29-44-29-47 0q-21-6-26 14Z" fill="#fffef7" />
-        <path d="M219 69 420 18l70 51M407 69l13-51 13 51M250 88v32m-9 9 9-9 9 9" />
-        <path fill="#ffc354" d="M407 289V78h26v211Zm-206-220h305v19H201Z" />
-        <path stroke-width="3"
-          d="m407 285 26-28-26-28 26-28-26-28 26-28-26-28 26-28M205 87l20-17 20 17 20-17 20 17 20-17 20 17 20-17 20 17 20-17 20 17 20-17 20 17 20-17" />
-        <path fill="#205d4c" d="M472 88h34v31h-34z" />
-        <path fill="#ffc354" d="M372 88h61v49h-70v-23Z" />
-        <path fill="#d4ece7" d="M379 97h20v24h-28Z" />
-        <path d="M155 289v-60l95-66 95 66v60" fill="#fffdf3" />
-        <path d="m127 202 123-80 123 80-12 17-111-72-111 72Z" fill="#358869" />
-        <path fill="#286b54" d="M229 289v-63h42v63" />
-        <path stroke="#ffc354" d="M260 257v3" />
-        <path fill="#bfe1d6" d="M176 237h32v32h-32zm116 0h32v32h-32Z" />
-        <path d="M192 237v32m116 0v-32" />
-        <circle cx="250" cy="196" r="13" fill="#ffce66" />
-        <path fill="#75ae82"
-          d="M49 289q-8-32 22-32c-9-45 57-54 54-6q31-4 25 38Zm388 0q-2-35 26-29c1-39 53-33 48 1q23-1 19 28Z" />
-        <path fill="#ffbd51" d="m350 289 16-48h9l16 48Z" />
-        <path stroke="#fff" stroke-width="7" stroke-linecap="butt" d="M362 264h17" />
-        <path d="M26 289h514m-431 13h57m261 0h34" />
-      </g>
-    </svg>
-    <strong>Website under construction</strong>
-    <h1>We’re getting ready.</h1>
-    <p>RoomMitra will be back soon to help you find rooms, flats, PGs and mess services across India.</p>
-  </main>
+  <video aria-label="RoomMitra launch film" autoplay muted playsinline loop controls src="/launch-film.mp4">
+    <a href="/launch-film.mp4">Watch the RoomMitra launch film</a>
+  </video>
 </body>
-
 </html>
