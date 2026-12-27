@@ -1,18 +1,70 @@
-import { Star, X } from 'lucide-react';
+import { Check, Star, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
-import React from 'react';
+import {
+  RATING_LABELS,
+  RATING_PROMPTS,
+  RATING_TAGS_BY_STARS,
+} from '../../../lib/constants';
 import { useAppState } from '../../../store/AppStateContext';
-import { RATING_LABELS, RATING_TAGS } from '../../../lib/constants';
+import '../../../theme/site.css';
 
 export function WriteReviewModal() {
   const { ratingModal, setRatingModal, submitRating, listings, messes } = useAppState();
+  const [hoveredStar, setHoveredStar] = useState(0);
+
+  const isOpen = Boolean(ratingModal);
+  useEffect(() => {
+    setHoveredStar(0);
+  }, [ratingModal?.listingId, ratingModal?.targetType, isOpen]);
+
   if (!ratingModal) return null;
 
   const isMess = ratingModal.targetType === 'MESS';
+  const targetKey = isMess ? 'MESS' : 'ROOM';
   const item = isMess
     ? messes.find((m) => m.id === ratingModal.listingId)
     : listings.find((x) => x.id === ratingModal.listingId);
   const title = item ? (isMess ? item.name : item.title) : 'Rate Listing';
+
+  const selectedStars = Number(ratingModal.stars || 0);
+  const selectedTone =
+    selectedStars > 0 ? RATING_PROMPTS[selectedStars]?.tone || 'neutral' : 'neutral';
+  const statusTone =
+    selectedStars > 0
+      ? selectedTone
+      : hoveredStar > 0
+      ? RATING_PROMPTS[hoveredStar]?.tone || 'neutral'
+      : 'neutral';
+
+  const suggestedTags =
+    selectedStars > 0 ? RATING_TAGS_BY_STARS[targetKey][selectedStars] || [] : [];
+  const selectedPrompt = selectedStars > 0 ? RATING_PROMPTS[selectedStars] : null;
+
+  const handleSelectStar = (star) => {
+    const nextSuggested = RATING_TAGS_BY_STARS[targetKey][star] || [];
+    setRatingModal((prev) => {
+      if (!prev) return prev;
+      const retainedTags = (prev.tags || []).filter((t) => nextSuggested.includes(t));
+      return {
+        ...prev,
+        stars: star,
+        tags: retainedTags,
+      };
+    });
+  };
+
+  const handleToggleTag = (tag) => {
+    if (selectedStars === 0) return;
+    setRatingModal((prev) => {
+      if (!prev) return prev;
+      const exists = prev.tags.includes(tag);
+      return {
+        ...prev,
+        tags: exists ? prev.tags.filter((t) => t !== tag) : [...prev.tags, tag],
+      };
+    });
+  };
 
   return (
     <ModalFrame
@@ -22,97 +74,140 @@ export function WriteReviewModal() {
       }}
       className="z-[65]"
     >
-      <div className="dialog-body WriteReviewModal">
-        <div className="flex items-start justify-between gap-2">
+      <div className="dialog-body WriteReviewModal rm-review-dialog">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#606866]">
-              {isMess ? 'Rate This Mess' : 'Rate This Room'}
+            <p className="rm-review-eyebrow">
+              {isMess ? 'Rate this mess' : 'Rate this room'}
             </p>
-            <h3 className="text-[18px] font-bold text-[#1c2423] truncate mt-0.5">{title}</h3>
+            <h3 className="rm-review-title">{title}</h3>
           </div>
           <button
             aria-label="Close"
             type="button"
             onClick={() => setRatingModal(null)}
-            className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] text-[#1c2423] flex items-center justify-center shrink-0"
+            className="rm-review-close"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="text-center space-y-2">
-          <p className="text-[15px] font-semibold text-[#1c2423]">How was your experience?</p>
-          <div className="flex items-center justify-center gap-2">
+        {/* Rating Scale (1-5) */}
+        <div className="rm-review-rating-box">
+          <div className="rm-review-rating-head">
+            <span className="rm-review-label">Your rating</span>
+            <span className={`rm-review-status is-${statusTone}`}>
+              {selectedStars > 0
+                ? `${selectedStars} · ${RATING_LABELS[selectedStars]}`
+                : hoveredStar > 0
+                ? `Click for ${hoveredStar} · ${RATING_LABELS[hoveredStar]}`
+                : 'Select 1 to 5 stars'}
+            </span>
+          </div>
+
+          <div
+            className="rm-review-stars"
+            role="radiogroup"
+            aria-label="Rating out of 5 stars"
+            onMouseLeave={() => setHoveredStar(0)}
+          >
             {[1, 2, 3, 4, 5].map((star) => {
-              const filled = star <= ratingModal.stars;
+              const isSelected = star <= selectedStars;
+              const isHovered = hoveredStar > 0 && star <= hoveredStar;
               return (
                 <button
                   key={star}
-                  aria-label={`${star} stars`}
-                  aria-pressed={filled}
                   type="button"
-                  onClick={() => setRatingModal((prev) => ({ ...prev, stars: star }))}
-                  className={`w-12 h-12 rounded-lg border flex items-center justify-center text-[22px] transition-all active:scale-90 ${
-                    filled
-                      ? 'bg-brand text-white border-brand'
-                      : 'bg-[#f1f4f3] text-[#525c59] border-[#c6cfcb] hover:border-gray-600'
-                  }`}
+                  role="radio"
+                  aria-checked={selectedStars === star}
+                  aria-label={`${star} ${star === 1 ? 'star' : 'stars'} — ${RATING_LABELS[star]}`}
+                  onMouseEnter={() => setHoveredStar(star)}
+                  onFocus={() => setHoveredStar(star)}
+                  onBlur={() => setHoveredStar(0)}
+                  onClick={() => handleSelectStar(star)}
+                  className={`rm-review-star-btn${
+                    isSelected ? ` is-filled is-${selectedTone}` : ''
+                  }${!isSelected && isHovered ? ' is-hovered' : ''}`}
                 >
-                  <Star size={24} fill={filled ? "currentColor" : "none"} />
+                  <Star
+                    size={19}
+                    fill={isSelected ? 'currentColor' : 'none'}
+                    strokeWidth={1.9}
+                  />
+                  <span>{star}</span>
                 </button>
               );
             })}
           </div>
-          <p className="text-[13px] font-semibold text-gray-700">
-            {ratingModal.stars > 0 ? RATING_LABELS[ratingModal.stars] : 'Tap a star to rate'}
-          </p>
         </div>
 
-        <div className="flex flex-wrap justify-center gap-2">
-          {RATING_TAGS.map((tag) => {
-            const active = ratingModal.tags.includes(tag);
-            return (
-              <button
-                key={tag}
-                aria-pressed={active}
-                type="button"
-                onClick={() =>
-                  setRatingModal((prev) => {
-                    const exists = prev.tags.includes(tag);
-                    return {
-                      ...prev,
-                      tags: exists ? prev.tags.filter((t) => t !== tag) : [...prev.tags, tag],
-                    };
-                  })
-                }
-                className={`px-3 py-1.5 rounded-lg text-[13px] font-medium border ${
-                  active
-                    ? 'bg-brand text-white border-brand'
-                    : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
-                }`}
-              >
-                {tag}
-              </button>
-            );
-          })}
+        {/* Suggested Feedback Options — shown only after selecting a rating */}
+        {selectedStars > 0 && (
+          <div className="rm-review-tags-block">
+            <div className="rm-review-tags-head">
+              <span className="rm-review-label">
+                {selectedPrompt ? selectedPrompt.heading : 'Quick feedback'}
+              </span>
+              {ratingModal.tags.length > 0 && (
+                <span className="rm-review-count">{ratingModal.tags.length} selected</span>
+              )}
+            </div>
+
+            <div className="rm-review-tags-grid">
+              {suggestedTags.map((tag) => {
+                const active = ratingModal.tags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleToggleTag(tag)}
+                    className={`rm-review-tag is-${selectedTone}${active ? ' is-selected' : ''}`}
+                  >
+                    <span className="rm-review-tag-check" aria-hidden="true">
+                      {active && <Check size={12} strokeWidth={2.5} />}
+                    </span>
+                    <span className="rm-review-tag-text">{tag}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Optional Note */}
+        <div className="rm-review-note-block">
+          <label htmlFor="rm-review-note" className="rm-review-label">
+            Note <span>(optional)</span>
+          </label>
+          <textarea
+            id="rm-review-note"
+            rows={2}
+            value={ratingModal.note}
+            onChange={(e) => setRatingModal((prev) => ({ ...prev, note: e.target.value }))}
+            placeholder={
+              isMess
+                ? 'Share details about meal quality, hygiene or timings…'
+                : 'Share details that would help future tenants…'
+            }
+            className="rm-review-textarea"
+          />
         </div>
 
-        <input
-          type="text"
-          value={ratingModal.note}
-          onChange={(e) => setRatingModal((prev) => ({ ...prev, note: e.target.value }))}
-          placeholder="Add a quick review note (optional)…"
-          className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] text-[#1c2423] focus:border-brand focus:outline-none"
-        />
-
+        {/* Submit */}
         <button
           type="button"
           onClick={submitRating}
-          className={`w-full h-12 rounded-lg text-white text-[15px] font-semibold active:scale-[0.98] ${
-            ratingModal.stars > 0 ? 'bg-brand hover:bg-brand-hover' : 'bg-gray-400'
-          }`}
+          className={`rm-review-submit${selectedStars > 0 ? ' is-ready' : ''}`}
         >
-          {ratingModal.stars > 0 ? <>Submit {ratingModal.stars}<Star size={14} fill="currentColor" /> Rating</> : 'Submit Rating'}
+          {selectedStars > 0 ? (
+            <>
+              Submit {selectedStars}
+              <Star size={14} fill="currentColor" aria-hidden="true" /> Review
+            </>
+          ) : (
+            'Select a rating to submit'
+          )}
         </button>
       </div>
     </ModalFrame>

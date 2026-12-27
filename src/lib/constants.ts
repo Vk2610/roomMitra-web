@@ -35,11 +35,99 @@ export const FILTER_AMENITIES = [
 
 export const RATING_LABELS = ['', 'Poor', 'Fair', 'Good', 'Very Good', 'Excellent'];
 
-export const RATING_TAGS = [
-  'Clean Room',
-  'Verified Owner',
-  '24x7 Water',
-  'Safe Locality',
-  'Value for Money',
-  'Quiet Area',
-];
+export const RATING_PROMPTS = {
+  1: { heading: 'What fell short?', tone: 'negative' },
+  2: { heading: 'What could be improved?', tone: 'negative' },
+  3: { heading: 'What stood out or felt average?', tone: 'neutral' },
+  4: { heading: 'What went well?', tone: 'positive' },
+  5: { heading: 'What made it stand out?', tone: 'positive' },
+};
+
+export const RATING_TAGS_BY_STARS = {
+  ROOM: {
+    1: [
+      'Unclean Room',
+      'Water Shortage',
+      'Overpriced',
+      'Noisy Area',
+      'Unresponsive Host',
+      'Misleading Photos',
+    ],
+    2: [
+      'Needs Maintenance',
+      'Irregular Water',
+      'High Deposit',
+      'Average Locality',
+      'Low Ventilation',
+      'Slow Response',
+    ],
+    3: [
+      'Decent Stay',
+      'Basic Amenities',
+      'Fair Rent',
+      'Helpful Host',
+      'Moderate Noise',
+      'Convenient Area',
+    ],
+    4: [
+      'Clean Room',
+      'Responsive Host',
+      '24×7 Water',
+      'Safe Locality',
+      'Value for Money',
+      'Good Connectivity',
+    ],
+    5: [
+      'Spotless Room',
+      'Verified & Helpful',
+      '24×7 Water',
+      'Safe Locality',
+      'Great Value',
+      'Quiet Area',
+    ],
+  },
+  MESS: {
+    1: [
+      'Unhygienic',
+      'Stale Food',
+      'Poor Taste',
+      'Overpriced',
+      'Small Portions',
+      'Irregular Timings',
+    ],
+    2: [
+      'Too Oily / Spicy',
+      'Limited Variety',
+      'Average Hygiene',
+      'Delayed Service',
+      'Inconsistent Food',
+      'Pricey Tiffin',
+    ],
+    3: [
+      'Decent Taste',
+      'Clean Dining',
+      'Fair Tiffin Rate',
+      'Filling Portions',
+      'On-Time Meals',
+      'Simple Menu',
+    ],
+    4: [
+      'Homestyle Taste',
+      'Hygienic Kitchen',
+      'Fresh Rotis',
+      'On-Time Service',
+      'Value for Money',
+      'Polite Staff',
+    ],
+    5: [
+      'Gharghuti Taste',
+      'Spotless Hygiene',
+      'Fresh & Hot',
+      'Generous Portions',
+      'Great Value',
+      'Consistent Quality',
+    ],
+  },
+};
+
+export const RATING_TAGS = RATING_TAGS_BY_STARS.ROOM[5];
