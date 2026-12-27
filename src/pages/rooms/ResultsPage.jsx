@@ -3,6 +3,7 @@ import { DiscoveryBar } from '../../components/layout/Navbar';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { createDefaultFilters } from '../../lib/filterEngine';
+import { BrandSelect } from '../../components/ui/BrandSelect';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
 import {
   ErrorState,
@@ -78,22 +79,25 @@ export function ResultsPage() {
               `${searchTotalCount || results.length} Rooms & Flats in ${areaLabel}`
             )}
           </h1>
-          <select
-            aria-label="Sort results"
-            value={sortBy}
+          <BrandSelect
+            ariaLabel="Sort results"
+            variant="inline"
+            align="right"
+            tone="rooms"
             disabled={isInitialLoading}
-            onChange={(e) => {
-              const nextSort = e.target.value;
+            value={sortBy}
+            options={[
+              { value: 'relevance', label: 'Sort: Relevance' },
+              { value: 'newest', label: 'Newest First' },
+              { value: 'price_asc', label: 'Price: Low → High' },
+              { value: 'price_desc', label: 'Price: High → Low' },
+              { value: 'rating', label: 'Top Rated' },
+            ]}
+            onChange={(nextSort) => {
               setSortBy(nextSort);
               runRoomSearch({ sort: nextSort, offset: 0 });
             }}
-          >
-            <option value="relevance">Sort: Relevance</option>
-            <option value="newest">Newest First</option>
-            <option value="price_asc">Price: Low → High</option>
-            <option value="price_desc">Price: High → Low</option>
-            <option value="rating">Top Rated</option>
-          </select>
+          />
         </div>
         <div aria-busy={isInitialLoading || isRefetching || searchLoadingMore || undefined}>
           <RefetchBanner

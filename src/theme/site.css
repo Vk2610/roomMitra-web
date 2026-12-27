@@ -1213,7 +1213,7 @@
   border: 1px solid #c7ceca;
   border-radius: 10px;
   box-shadow: 0 2px 10px rgba(15, 61, 46, 0.05);
-  overflow: hidden;
+  overflow: visible;
   transition: border-color 0.16s ease;
 }
 
@@ -1231,6 +1231,7 @@
   gap: 24px;
   padding: 0 18px;
   border-bottom: 1px solid var(--hp-rule);
+  border-radius: 9px 9px 0 0;
   background: #fbfcfc;
 }
 
@@ -2706,5 +2707,646 @@
   .rm-review-star-btn {
     height: 40px;
     gap: 3px;
+  }
+}
+
+
+/* ==========================================================================
+   ABOUT PAGE REDESIGN (.rm-ab)
+   Editorial storytelling with restrained typography, calm surfaces, and
+   zero decorative clutter. Strictly scoped to AboutPage.
+   ========================================================================== */
+
+.rm-ab {
+  --ab-forest: #0f3d2e;
+  --ab-emerald: #0f513c;
+  --ab-emerald-dark: #093927;
+  --ab-terracotta: #b45332;
+  --ab-terracotta-dark: #943f24;
+  --ab-ink: #1c2423;
+  --ab-muted: #5a6360;
+  --ab-rule: #e3e6e5;
+  --ab-soft: #f6f8f7;
+  --ab-warm: #faf6f1;
+  --ab-warm-rule: #eadfd3;
+  background: #ffffff;
+  color: var(--ab-ink);
+}
+
+.rm-ab-eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--ab-emerald);
+}
+
+/* ---------- Section 1: Editorial Brand Introduction ---------- */
+.rm-ab-hero {
+  background: #faf9f5;
+  padding: clamp(36px, 4.8vw, 60px) 0 clamp(40px, 5vw, 64px);
+  border-bottom: 1px solid var(--ab-rule);
+}
+
+.rm-ab-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: clamp(28px, 4.5vw, 64px);
+  align-items: center;
+}
+
+.rm-ab-hero-copy {
+  min-width: 0;
+}
+
+.rm-ab-kicker {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ab-muted);
+}
+
+.rm-ab-hero-copy h1 {
+  margin: 14px 0 0;
+  font-size: clamp(30px, 3.4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.032em;
+  line-height: 1.12;
+  color: var(--ab-forest);
+  max-width: 17ch;
+}
+
+.rm-ab-lead {
+  margin: 22px 0 0;
+  padding-left: 18px;
+  border-left: 2px solid var(--ab-emerald);
+  font-size: clamp(15.5px, 1.2vw, 17.5px);
+  line-height: 1.65;
+  color: #323c3a;
+  max-width: 52ch;
+}
+
+.rm-ab-hero-media {
+  min-width: 0;
+}
+
+.rm-ab-hero-photo {
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  border-radius: 3px;
+  border: 1px solid #dedad0;
+  background: #efede7;
+}
+
+.rm-ab-hero-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ---------- Shared Section & Editorial Split ---------- */
+.rm-ab-section {
+  padding: clamp(44px, 5.5vw, 76px) 0;
+}
+
+.rm-ab-section-rule {
+  border-top: 1px solid var(--ab-rule);
+}
+
+.rm-ab-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.42fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 72px);
+  align-items: start;
+}
+
+.rm-ab-split-head h2,
+.rm-ab-section-intro h2 {
+  margin: 10px 0 0;
+  font-size: clamp(22px, 2.3vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--ab-forest);
+}
+
+.rm-ab-section-intro {
+  margin-bottom: 28px;
+}
+
+/* ---------- Section 2: Why RoomMitra Exists ---------- */
+.rm-ab-narrative {
+  display: grid;
+  gap: 20px;
+  max-width: 62ch;
+}
+
+.rm-ab-narrative-lead,
+.rm-ab-narrative-close {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.68;
+  color: #323c3a;
+}
+
+.rm-ab-problem-list {
+  list-style: none;
+  margin: 4px 0;
+  padding: 4px 0 4px 20px;
+  border-left: 2px solid var(--ab-emerald);
+  display: grid;
+  gap: 12px;
+}
+
+.rm-ab-problem-list li {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ab-ink);
+}
+
+/* ---------- Section 3: Our Purpose ---------- */
+.rm-ab-purpose-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 3vw, 32px);
+}
+
+.rm-ab-purpose-panel {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ab-rule);
+  border-top-width: 3px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--ab-soft);
+}
+
+.rm-ab-purpose-panel.is-rooms {
+  border-top-color: var(--ab-emerald);
+}
+
+.rm-ab-purpose-panel.is-mess {
+  background: var(--ab-warm);
+  border-color: var(--ab-warm-rule);
+  border-top-color: var(--ab-terracotta);
+}
+
+.rm-ab-purpose-media {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ab-rule);
+  background: #ecefed;
+}
+
+.rm-ab-purpose-panel.is-mess .rm-ab-purpose-media {
+  border-bottom-color: var(--ab-warm-rule);
+  background: #f1eae1;
+}
+
+.rm-ab-purpose-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.rm-ab-purpose-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 24px 24px 26px;
+  flex: 1;
+}
+
+.rm-ab-purpose-body h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--ab-ink);
+}
+
+.rm-ab-purpose-body p {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: var(--ab-muted);
+  max-width: 44ch;
+  flex: 1;
+}
+
+.rm-ab-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ab-emerald);
+  min-height: 32px;
+  transition: color 0.15s ease;
+}
+
+.rm-ab-text-link:hover {
+  color: var(--ab-emerald-dark);
+}
+
+.rm-ab-text-link:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.rm-ab-text-link.is-mess {
+  color: var(--ab-terracotta);
+}
+
+.rm-ab-text-link.is-mess:hover {
+  color: var(--ab-terracotta-dark);
+}
+
+/* ---------- Section 4: What We Believe In ---------- */
+.rm-ab-values-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 40px;
+}
+
+.rm-ab-value-item {
+  padding-top: 16px;
+  border-top: 1px solid var(--ab-rule);
+}
+
+.rm-ab-value-item dt {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ab-forest);
+}
+
+.rm-ab-value-item dd {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ab-muted);
+}
+
+/* ---------- Section 5: Our Approach ---------- */
+.rm-ab-approach-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 28px;
+}
+
+.rm-ab-approach-step {
+  padding-top: 16px;
+  border-top: 2px solid var(--ab-rule);
+  min-width: 0;
+}
+
+.rm-ab-approach-num {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ab-emerald);
+}
+
+.rm-ab-approach-step p {
+  margin: 10px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--ab-ink);
+}
+
+/* ---------- Section 6: Closing Brand Statement ---------- */
+.rm-ab-closing {
+  background: var(--ab-soft);
+  border-top: 1px solid var(--ab-rule);
+  padding: clamp(40px, 5vw, 60px) 0;
+}
+
+.rm-ab-closing-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 48px;
+  flex-wrap: wrap;
+}
+
+.rm-ab-closing-copy h2 {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ab-forest);
+  max-width: 24ch;
+}
+
+.rm-ab-closing-copy p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ab-muted);
+  max-width: 48ch;
+}
+
+.rm-ab-closing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.rm-ab-closing-actions .rm-ab-text-link {
+  margin-top: 0;
+}
+
+.rm-ab-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 6px;
+  background: var(--ab-emerald);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.rm-ab-btn-primary:hover {
+  background: var(--ab-emerald-dark);
+}
+
+/* ---------- Responsive (1024px, 768px, 390px, 360px) ---------- */
+@media (max-width: 1024px) {
+  .rm-ab-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .rm-ab-hero-copy h1 {
+    max-width: 18ch;
+  }
+  .rm-ab-hero-media {
+    max-width: 580px;
+  }
+  .rm-ab-split {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .rm-ab-approach-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .rm-ab-hero {
+    padding: 28px 0 32px;
+  }
+  .rm-ab-hero-copy h1 {
+    font-size: 28px;
+    max-width: none;
+  }
+  .rm-ab-lead {
+    font-size: 15px;
+    margin-top: 16px;
+    padding-left: 14px;
+  }
+  .rm-ab-hero-photo {
+    aspect-ratio: 16 / 10;
+  }
+  .rm-ab-section {
+    padding: 36px 0;
+  }
+  .rm-ab-section-intro {
+    margin-bottom: 22px;
+  }
+  .rm-ab-purpose-grid,
+  .rm-ab-values-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .rm-ab-purpose-body {
+    padding: 20px;
+  }
+  .rm-ab-approach-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .rm-ab-approach-step {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+    padding-top: 0;
+    padding-left: 14px;
+    border-top: 0;
+    border-left: 2px solid var(--ab-rule);
+  }
+  .rm-ab-approach-step p {
+    margin-top: 0;
+  }
+  .rm-ab-closing {
+    padding: 36px 0;
+  }
+  .rm-ab-closing-actions {
+    width: 100%;
+  }
+  .rm-ab-btn-primary {
+    width: 100%;
+  }
+}
+
+
+/* ==========================================================================
+   BRAND SELECT DROPDOWN (.rm-select)
+   Replaces native OS blue <select> popups across Rooms & Mess sections.
+   ========================================================================== */
+
+.rm-select {
+  position: relative;
+  min-width: 0;
+}
+
+.rm-select.is-card {
+  width: 100%;
+}
+
+.rm-select.is-inline {
+  flex-shrink: 0;
+}
+
+.rm-select-trigger {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--hp-rule, #e3e6e5);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1c2423;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.rm-select.is-inline .rm-select-trigger {
+  height: 38px;
+  padding: 0 11px;
+  border-color: #d5dbd8;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+
+.rm-select-trigger:hover:not(:disabled) {
+  border-color: #9eb0a9;
+}
+
+.rm-select.is-mess .rm-select-trigger:hover:not(:disabled) {
+  border-color: #cfa090;
+}
+
+.rm-select.is-open .rm-select-trigger {
+  border-color: #0f513c;
+}
+
+.rm-select.is-mess.is-open .rm-select-trigger {
+  border-color: #b45332;
+}
+
+.rm-select-trigger:focus-visible {
+  outline: 2px solid #0f513c;
+  outline-offset: 1px;
+}
+
+.rm-select.is-mess .rm-select-trigger:focus-visible {
+  outline-color: #b45332;
+}
+
+.rm-select-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rm-select-value {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-select-chevron {
+  color: #5a6360;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.rm-select.is-open .rm-select-chevron {
+  transform: rotate(180deg);
+  color: #0f513c;
+}
+
+.rm-select.is-mess.is-open .rm-select-chevron {
+  color: #b45332;
+}
+
+.rm-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 32px));
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid #d5dbd8;
+  border-radius: 8px;
+  box-shadow: 0 12px 28px -12px rgba(15, 61, 46, 0.2), 0 2px 6px rgba(28, 36, 35, 0.05);
+  z-index: 45;
+  display: grid;
+  gap: 2px;
+}
+
+.rm-select.is-mess .rm-select-menu {
+  border-color: #e4d6cc;
+}
+
+.rm-select-menu.is-right {
+  left: auto;
+  right: 0;
+}
+
+.rm-select-option {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: #2c3533;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.rm-select-option.is-highlighted,
+.rm-select-option:hover {
+  background: #f3f6f4;
+  color: #1c2423;
+}
+
+.rm-select.is-mess .rm-select-option.is-highlighted,
+.rm-select.is-mess .rm-select-option:hover {
+  background: #faf4ef;
+}
+
+.rm-select-option.is-selected {
+  background: #ebf3ef;
+  color: #0f3d2e;
+  font-weight: 600;
+}
+
+.rm-select-option.is-selected svg {
+  color: #0f513c;
+  flex-shrink: 0;
+}
+
+.rm-select.is-mess .rm-select-option.is-selected {
+  background: #fbf1eb;
+  color: #84341c;
+}
+
+.rm-select.is-mess .rm-select-option.is-selected svg {
+  color: #b45332;
+}
+
+@media (max-width: 767px) {
+  .rm-select.is-inline .rm-select-trigger {
+    font-size: 12.5px;
+    padding: 0 9px;
   }
 }

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { SiteFooter } from '../components/layout/SiteFooter';
+import { BrandSelect } from '../components/ui/BrandSelect';
 import { RoomPhotoVisual } from '../components/ui/RoomVisual';
 import { ErrorState, Skeleton, SkeletonCard, SkeletonImage } from '../components/ui/skeleton';
 import { formatINR, formatVacancyShort, getListingPhotos } from '../lib/formatters';
@@ -42,7 +43,7 @@ const ROOM_BUDGETS = [
   { value: 6000, label: 'Up to ₹6,000' },
   { value: 8000, label: 'Up to ₹8,000' },
   { value: 12000, label: 'Up to ₹12,000' },
-  { value: 16000, label: 'Up to ₹16,000' },
+  { value: 15000, label: 'Up to ₹15,000' },
 ];
 
 const MESS_DIETS = [
@@ -290,33 +291,21 @@ export function SiteHomePage() {
                   </div>
 
                   <div className="rm-hp-search-controls">
-                    <label className="rm-hp-select-field">
-                      <span className="rm-sr-only">Accommodation type</span>
-                      <select
-                        value={roomCategory}
-                        onChange={(e) => setRoomCategory(e.target.value)}
-                      >
-                        {ROOM_TYPES.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <BrandSelect
+                      ariaLabel="Accommodation type"
+                      value={roomCategory}
+                      options={ROOM_TYPES}
+                      onChange={setRoomCategory}
+                      tone="rooms"
+                    />
 
-                    <label className="rm-hp-select-field">
-                      <span className="rm-sr-only">Maximum monthly budget</span>
-                      <select
-                        value={roomBudget}
-                        onChange={(e) => setRoomBudget(Number(e.target.value))}
-                      >
-                        {ROOM_BUDGETS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <BrandSelect
+                      ariaLabel="Maximum monthly budget"
+                      value={roomBudget}
+                      options={ROOM_BUDGETS}
+                      onChange={(val) => setRoomBudget(Number(val))}
+                      tone="rooms"
+                    />
 
                     <button type="submit" className="rm-hp-search-submit">
                       <Search size={16} aria-hidden="true" />
@@ -347,16 +336,13 @@ export function SiteHomePage() {
                   </div>
 
                   <div className="rm-hp-search-controls is-mess">
-                    <label className="rm-hp-select-field">
-                      <span className="rm-sr-only">Food preference</span>
-                      <select value={messDiet} onChange={(e) => setMessDiet(e.target.value)}>
-                        {MESS_DIETS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <BrandSelect
+                      ariaLabel="Food preference"
+                      value={messDiet}
+                      options={MESS_DIETS}
+                      onChange={setMessDiet}
+                      tone="mess"
+                    />
 
                     <button type="submit" className="rm-hp-search-submit is-mess">
                       <Search size={16} aria-hidden="true" />

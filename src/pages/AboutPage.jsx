@@ -1,207 +1,243 @@
-import { ArrowRight, RotateCcw } from 'lucide-react';
-import React from 'react';
+import { ArrowRight } from 'lucide-react';
+import React, { useMemo } from 'react';
+import aboutLivingPhoto from '../assets/about-living.webp';
 import { SiteFooter } from '../components/layout/SiteFooter';
+import { RoomPhotoVisual } from '../components/ui/RoomVisual';
+import { getListingPhotos } from '../lib/formatters';
 import { useAppState } from '../store/AppStateContext';
 import '../theme/site.css';
 
-const APPROACH_ITEMS = [
+const WHY_POINTS = [
+  'Finding suitable accommodation in an unfamiliar city can be difficult.',
+  'Important costs such as rent, deposits and brokerage are not always communicated clearly.',
+  'Discovering affordable and suitable monthly mess services can be equally challenging.',
+  'Information is often scattered across local contacts and multiple platforms.',
+];
+
+const VALUES = [
   {
-    num: '01',
-    title: 'Accommodation discovery',
-    desc: 'Browse rooms, flats and PGs organized around locality, rent, furnishing, room type and vacancy details so options are easier to compare.',
+    title: 'Transparency',
+    desc: 'Make important pricing information easier to understand.',
   },
   {
-    num: '02',
-    title: 'Map and location exploration',
-    desc: 'Explore stays by proximity and neighbourhood context, helping you understand how each option fits around daily travel and nearby landmarks.',
+    title: 'Accessibility',
+    desc: 'Make local accommodation and mess discovery easier.',
   },
   {
-    num: '03',
-    title: 'Personal contact',
-    desc: 'Connect directly with owners, outgoing tenants and mess operators inside the app to ask practical questions before taking the next step.',
+    title: 'Clarity',
+    desc: 'Present useful information in a structured and understandable way.',
   },
   {
-    num: '04',
-    title: 'Visit before deciding',
-    desc: 'Request a visit slot, experience the space and surroundings in person, and make decisions on your own terms.',
-  },
-  {
-    num: '05',
-    title: 'Community participation',
-    desc: 'Encourage real contributors—including tenants moving out and locals sharing mess details—to keep discovery grounded and helpful for newcomers.',
+    title: 'Community',
+    desc: 'Build a platform around the everyday needs of people living away from home.',
   },
 ];
 
-const CYCLE_STAGES = [
+const APPROACH_STEPS = [
   {
-    label: 'Discover',
-    desc: 'Find rooms, flats, PGs and nearby messes in the area you are moving to.',
-    accent: false,
+    num: '01',
+    text: 'Discover relevant rooms or mess services.',
   },
   {
-    label: 'Connect',
-    desc: 'Reach out directly, ask questions and coordinate visits in person.',
-    accent: false,
+    num: '02',
+    text: 'Compare available information and costs.',
   },
   {
-    label: 'Contribute',
-    desc: 'Share vacant spaces or local mess information once you settle or move out.',
-    accent: true,
+    num: '03',
+    text: 'Explore the details that matter.',
   },
   {
-    label: 'Repeat',
-    desc: 'Pass on real local knowledge so the next incoming batch starts ahead.',
-    accent: false,
+    num: '04',
+    text: 'Contact the respective owner or provider.',
   },
 ];
 
 export function AboutPage() {
-  const { navigateTo } = useAppState();
+  const { listings, messes, navigateTo } = useAppState();
+
+  const { purposeRoomPhoto, purposeMessPhoto } = useMemo(() => {
+    const roomsWithPhotos = (listings || []).filter((item) => getListingPhotos(item).length > 0);
+    const secondRoom = roomsWithPhotos[1] || roomsWithPhotos[0] || null;
+    const firstMessWithPhoto = (messes || []).find((m) => (m.photos || []).length > 0) || null;
+
+    return {
+      purposeRoomPhoto: secondRoom ? getListingPhotos(secondRoom)[0] : null,
+      purposeMessPhoto: firstMessWithPhoto ? firstMessWithPhoto.photos[0] : null,
+    };
+  }, [listings, messes]);
 
   return (
-    <div className="rm-site">
-      {/* Opening section */}
-      <section className="rm-about-hero">
+    <div className="rm-site rm-ab">
+      {/* Section 1 — Editorial Brand Introduction */}
+      <section className="rm-ab-hero">
+        <div className="market-width rm-ab-hero-grid">
+          <div className="rm-ab-hero-copy">
+            <p className="rm-ab-kicker">The story behind RoomMitra</p>
+            <h1>More than finding a place. Finding your place.</h1>
+            <p className="rm-ab-lead">
+              Moving to a new city comes with enough challenges. Finding a comfortable place to
+              stay and a reliable meal shouldn&rsquo;t be one of them. RoomMitra is built to make
+              these everyday essentials easier to discover.
+            </p>
+          </div>
+
+          <div className="rm-ab-hero-media">
+            <div className="rm-ab-hero-photo">
+              <img
+                src={aboutLivingPhoto}
+                alt="Sunlit everyday living and dining space inside a city apartment"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 2 — Why RoomMitra Exists */}
+      <section className="rm-ab-section">
+        <div className="market-width rm-ab-split">
+          <div className="rm-ab-split-head">
+            <p className="rm-ab-eyebrow">Why RoomMitra exists</p>
+            <h2>Finding a place shouldn&rsquo;t be this complicated.</h2>
+          </div>
+
+          <div className="rm-ab-narrative">
+            <p className="rm-ab-narrative-lead">
+              Relocating for studies or work comes with enough adjustments on its own. Yet the basic
+              questions—where you will live, what the real monthly cost looks like, and where you
+              will eat every day—often take far more effort than they should.
+            </p>
+
+            <ul className="rm-ab-problem-list">
+              {WHY_POINTS.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+
+            <p className="rm-ab-narrative-close">
+              RoomMitra brings these essentials into one calm, structured space so you can focus on
+              settling in rather than piecing together fragmented leads.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 3 — Our Purpose */}
+      <section className="rm-ab-section rm-ab-section-rule">
         <div className="market-width">
-          <span className="rm-eyebrow">
-            <span className="rm-eyebrow-dot" aria-hidden="true" />
-            About RoomMitra
-          </span>
-          <h1>More than a room. A community.</h1>
-          <p className="rm-about-lead">
-            RoomMitra brings accommodation discovery, personal connections and local food discovery
-            together in one place—built for people navigating a move to a new neighbourhood or city.
-          </p>
+          <div className="rm-ab-section-intro">
+            <p className="rm-ab-eyebrow">Our purpose</p>
+            <h2>One platform. Everyday essentials.</h2>
+          </div>
+
+          <div className="rm-ab-purpose-grid">
+            <article className="rm-ab-purpose-panel is-rooms">
+              {purposeRoomPhoto && (
+                <div className="rm-ab-purpose-media">
+                  <RoomPhotoVisual photo={purposeRoomPhoto} />
+                </div>
+              )}
+              <div className="rm-ab-purpose-body">
+                <h3>Rooms &amp; Accommodation</h3>
+                <p>
+                  Discover rooms, flats, PGs, hostels and shared accommodation based on location,
+                  budget and preferences.
+                </p>
+                <button
+                  type="button"
+                  className="rm-ab-text-link"
+                  onClick={() => navigateTo('home')}
+                >
+                  <span>Browse rooms</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+
+            <article className="rm-ab-purpose-panel is-mess">
+              {purposeMessPhoto && (
+                <div className="rm-ab-purpose-media">
+                  <RoomPhotoVisual photo={purposeMessPhoto} />
+                </div>
+              )}
+              <div className="rm-ab-purpose-body">
+                <h3>Mess &amp; Food</h3>
+                <p>
+                  Discover monthly mess services, meal options, pricing and relevant details.
+                </p>
+                <button
+                  type="button"
+                  className="rm-ab-text-link is-mess"
+                  onClick={() => navigateTo('mess')}
+                >
+                  <span>Explore mess services</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
 
-      {/* Our purpose */}
-      <section className="rm-section">
-        <div className="market-width rm-editorial-split">
-          <div className="rm-editorial-label">
-            <span className="rm-eyebrow">Our purpose</span>
-            <h2>Making the first steps in a new place clearer.</h2>
+      {/* Section 4 — What We Believe In */}
+      <section className="rm-ab-section rm-ab-section-rule">
+        <div className="market-width rm-ab-split">
+          <div className="rm-ab-split-head">
+            <p className="rm-ab-eyebrow">What we believe in</p>
+            <h2>Built on practical values.</h2>
           </div>
-          <div className="rm-editorial-prose">
-            <p>
-              Moving somewhere new rarely stops at finding a bed or a flat. You also need to know
-              which neighbourhoods fit your daily routine, how to reach the people offering a space,
-              and where to find dependable daily meals nearby.
-            </p>
-            <p>
-              RoomMitra exists to simplify that journey. Instead of scattering accommodation search,
-              local mess discovery and direct conversations across disconnected channels, it gathers
-              them into a calm, structured platform where you can explore first and decide in
-              person.
-            </p>
-          </div>
-        </div>
-      </section>
 
-      {/* Our approach */}
-      <section className="rm-section is-tinted">
-        <div className="market-width rm-editorial-split">
-          <div className="rm-editorial-label">
-            <span className="rm-eyebrow">Our approach</span>
-            <h2>Practical discovery built around real decisions.</h2>
-          </div>
-          <div className="rm-approach-list">
-            {APPROACH_ITEMS.map((item) => (
-              <div key={item.num} className="rm-approach-row">
-                <span className="rm-approach-num">{item.num}</span>
-                <h3>{item.title}</h3>
-                <p>{item.desc}</p>
+          <dl className="rm-ab-values-grid">
+            {VALUES.map((val) => (
+              <div key={val.title} className="rm-ab-value-item">
+                <dt>{val.title}</dt>
+                <dd>{val.desc}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </div>
       </section>
 
-      {/* Our vision */}
-      <section className="rm-section">
+      {/* Section 5 — Our Approach */}
+      <section className="rm-ab-section rm-ab-section-rule">
         <div className="market-width">
-          <div className="rm-editorial-split">
-            <div className="rm-editorial-label">
-              <span className="rm-eyebrow">Our vision</span>
-              <h2>Today&rsquo;s Tenant. Tomorrow&rsquo;s Lister.</h2>
-            </div>
-            <div className="rm-editorial-prose">
-              <p>
-                RoomMitra is designed around a single account that supports different roles over
-                time. The same person searching for a room or mess today can list a vacant space or
-                share a local mess tomorrow—without switching platforms or starting over.
-              </p>
-              <p>
-                As people move in, settle down and eventually move on, their firsthand knowledge
-                continues to help the next incoming batch discover available accommodation and local
-                food options with less guesswork.
-              </p>
-            </div>
+          <div className="rm-ab-section-intro">
+            <p className="rm-ab-eyebrow">Our approach</p>
+            <h2>Less confusion. Better decisions.</h2>
           </div>
 
-          <div className="rm-cycle-wrap" aria-label="Community participation cycle">
-            <div className="rm-cycle-track">
-              {CYCLE_STAGES.map((stage, idx) => (
-                <React.Fragment key={stage.label}>
-                  <div className="rm-cycle-stage">
-                    <div className="rm-cycle-stage-head">
-                      <span
-                        className={`rm-cycle-dot${stage.accent ? ' is-accent' : ''}`}
-                        aria-hidden="true"
-                      />
-                      <strong>{stage.label}</strong>
-                    </div>
-                    <p>{stage.desc}</p>
-                  </div>
-                  {idx < CYCLE_STAGES.length - 1 && (
-                    <span className="rm-cycle-arrow" aria-hidden="true">
-                      <ArrowRight size={17} />
-                    </span>
-                  )}
-                </React.Fragment>
-              ))}
-            </div>
-            <div className="rm-cycle-return">
-              <span className="rm-cycle-return-label">
-                <RotateCcw size={14} aria-hidden="true" />
-                One account, carrying real local insight forward to the next generation.
-              </span>
-              <span>Discover &rarr; Connect &rarr; Contribute &rarr; Repeat</span>
-            </div>
-          </div>
+          <ol className="rm-ab-approach-grid">
+            {APPROACH_STEPS.map((step) => (
+              <li key={step.num} className="rm-ab-approach-step">
+                <span className="rm-ab-approach-num">{step.num}</span>
+                <p>{step.text}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
-      {/* Closing section */}
-      <section className="rm-about-closing">
-        <div className="market-width">
-          <div className="rm-about-closing-mark">RoomMitra.</div>
-          <p className="rm-about-closing-tagline">
-            Explore. Connect. <span>Experience.</span>
-          </p>
-          <div className="rm-hero-actions">
+      {/* Section 6 — Closing Brand Statement */}
+      <section className="rm-ab-closing">
+        <div className="market-width rm-ab-closing-inner">
+          <div className="rm-ab-closing-copy">
+            <h2>Wherever life takes you, find a place that feels right.</h2>
+            <p>RoomMitra is being built to make everyday living decisions a little simpler.</p>
+          </div>
+          <div className="rm-ab-closing-actions">
             <button
               type="button"
-              className="rm-btn-primary"
+              className="rm-ab-btn-primary"
               onClick={() => navigateTo('home')}
             >
-              Explore Rooms
-              <ArrowRight size={16} />
+              Explore listings
             </button>
             <button
               type="button"
-              className="rm-btn-secondary"
+              className="rm-ab-text-link is-mess"
               onClick={() => navigateTo('mess')}
             >
-              Explore Mess
-            </button>
-            <button
-              type="button"
-              className="rm-btn-text"
-              onClick={() => navigateTo('list-room')}
-            >
-              List a Room
-              <ArrowRight size={15} />
+              <span>Explore mess services</span>
+              <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
         </div>
