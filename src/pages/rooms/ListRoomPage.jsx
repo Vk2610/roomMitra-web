@@ -5,12 +5,15 @@ import { FILTER_AMENITIES } from '../../lib/constants';
 import * as uploads from '../../lib/uploadClient';
 import { formatINR, formatVacancy } from '../../lib/formatters';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
+import { Skeleton } from '../../components/ui/skeleton';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
 export function ListRoomPage() {
   const {
     city,
     user,
     popularAreas,
+    areasLoading,
+    areasHasLoaded,
     openAuth,
     listWizard,
     setListWizard,
@@ -409,7 +412,13 @@ export function ListRoomPage() {
                   placeholder="e.g. Sadar Bazar"
                   className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none mb-2.5"
                 />
-                {popularAreas.length > 0 && (
+                {areasLoading && !areasHasLoaded && popularAreas.length === 0 ? (
+                  <div className="flex flex-wrap gap-2" aria-hidden="true">
+                    {[96, 112, 84, 102].map((w, idx) => (
+                      <Skeleton key={idx} width={w} height={36} radius={8} />
+                    ))}
+                  </div>
+                ) : popularAreas.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {popularAreas.map((a) => (
                       <button
@@ -426,7 +435,7 @@ export function ListRoomPage() {
                       </button>
                     ))}
                   </div>
-                )}
+                ) : null}
               </div>
               <div>
                 <label className="block text-[15px] font-semibold text-[#1c2423] mb-2">

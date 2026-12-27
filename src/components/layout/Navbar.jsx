@@ -13,6 +13,7 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { countActiveFilters } from '../../lib/filterEngine';
+import { Skeleton, SkeletonAvatar } from '../ui/skeleton';
 import '../../theme/discovery.css';
 import '../../theme/site.css';
 
@@ -20,6 +21,7 @@ export function Navbar() {
   const {
     activeScreen,
     user,
+    isAuthLoading,
     savedIds,
     unreadInboxCount,
     unreadNotifCount,
@@ -137,7 +139,16 @@ export function Navbar() {
               {count > 0 && <small>{count}</small>}
             </button>
           ))}
-          {user ? (
+          {isAuthLoading && !user ? (
+            <div
+              aria-busy="true"
+              aria-label="Checking session"
+              className="rm-profile-wrap flex items-center gap-2 px-2"
+            >
+              <SkeletonAvatar size={30} shape="circle" />
+              <Skeleton width={46} height={14} radius={5} className="hidden lg:block" />
+            </div>
+          ) : user ? (
             <div className="rm-profile-wrap" ref={menuRef}>
               <button
                 type="button"

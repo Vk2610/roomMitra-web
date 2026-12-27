@@ -2,13 +2,23 @@ import { ArrowLeft } from 'lucide-react';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as api from '../../features/notifications/api/notificationApi';
+import {
+  ErrorState,
+  RefetchBanner,
+  SkeletonPage,
+} from '../../components/ui/skeleton';
 export function NotificationsPage() {
   const {
+    user,
     notifications,
     setNotifications,
     notifTab,
     setNotifTab,
-    setNotifPreferences,
+    isAuthLoading,
+    authDataLoading,
+    authDataHasLoaded,
+    notificationsError,
+    refreshAuthenticatedData,
     setActiveModal,
     setVisitFollowupModal,
     openChat,
@@ -16,16 +26,14 @@ export function NotificationsPage() {
     navigateBack,
     showToast,
   } = useAppState();
+  const isInitialLoading = Boolean(
+    isAuthLoading || (user && authDataLoading && !authDataHasLoaded && notifications.length === 0)
+  );
+  const isRefetching = Boolean(user && authDataLoading && authDataHasLoaded);
   const shown =
     notifTab === 'all' ? notifications : notifications.filter((n) => n.audience === notifTab);
-  const handleOpenPrefs = async () => {
+  const handleOpenPrefs = () => {
     setActiveModal('notif-prefs');
-    try {
-      const prefs = await api.fetchNotificationPreferences();
-      setNotifPreferences(prefs);
-    } catch {
-      // keep existing
-    }
   };
   const handleMarkAllRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
@@ -89,9 +97,20 @@ export function NotificationsPage() {
             ))}
           </div>
         </div>
-        <div className="alert-list">
-          {!shown.length && <p className="py-10 text-[#606866]">No notifications here yet.</p>}
-          {shown.map((n) => (
+        <div className="alert-list" aria-busy={isInitialLoading || isRefetching || undefined}>
+          <RefetchBanner visible={isRefetching} label="Checking for new alerts…" className="mt-3" />
+          {isInitialLoading ? (
+            <SkeletonPage variant="notifications" message="Loading notifications" />
+          ) : notificationsError && notifications.length === 0 ? (
+            <ErrorState
+              title="Could not load notifications"
+              message={notificationsError}
+              onRetry={refreshAuthenticatedData}
+            />
+          ) : (
+            <>
+              {!shown.length && <p className="py-10 text-[#606866]">No notifications here yet.</p>}
+              {shown.map((n) => (
             <div key={n.id} className="alert-row" data-unread={n.unread}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-[#525c59]">
@@ -139,6 +158,8 @@ export function NotificationsPage() {
               </div>
             </div>
           ))}
+            </>
+          )}
         </div>
       </div>
     </div>

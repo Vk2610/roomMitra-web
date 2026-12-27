@@ -7,6 +7,7 @@ import * as reviewApi from '../../reviews/api/reviewReportApi';
 import { generateUuid } from '../../../lib/tokenStorage';
 import { formatINR } from '../../../lib/formatters';
 import { RoomPhotoVisual } from '../../../components/ui/RoomVisual';
+import { ErrorState, SkeletonList } from '../../../components/ui/skeleton';
 export function MessDetailModal() {
   const {
     city,
@@ -22,16 +23,32 @@ export function MessDetailModal() {
   const [messEnquiryMsg, setMessEnquiryMsg] = useState('');
   const [messEnquirySending, setMessEnquirySending] = useState(false);
   const [messReviewsData, setMessReviewsData] = useState(null);
-  useEffect(() => {
-    if (!messDetailModal?.messId) {
+  const [messReviewsLoading, setMessReviewsLoading] = useState(false);
+  const [messReviewsError, setMessReviewsError] = useState(null);
+  const loadMessReviews = React.useCallback((messId) => {
+    if (!messId) {
       setMessReviewsData(null);
+      setMessReviewsError(null);
+      setMessReviewsLoading(false);
       return;
     }
+    setMessReviewsLoading(true);
+    setMessReviewsError(null);
     reviewApi
-      .fetchMessReviews(messDetailModal.messId)
-      .then(setMessReviewsData)
-      .catch(() => setMessReviewsData(null));
-  }, [messDetailModal?.messId]);
+      .fetchMessReviews(messId)
+      .then((data) => {
+        setMessReviewsData(data);
+        setMessReviewsLoading(false);
+      })
+      .catch(() => {
+        setMessReviewsData(null);
+        setMessReviewsError('Could not load reviews.');
+        setMessReviewsLoading(false);
+      });
+  }, []);
+  useEffect(() => {
+    loadMessReviews(messDetailModal?.messId);
+  }, [messDetailModal?.messId, loadMessReviews]);
   if (!messDetailModal) return null;
   const mess = messes.find((m) => m.id === messDetailModal.messId);
   if (!mess) return null;
@@ -199,7 +216,19 @@ export function MessDetailModal() {
               className="w-full h-10 px-3.5 rounded-lg bg-white border border-[#c6cfcb] text-[13px] text-[#1c2423] focus:outline-none"
             />
           </div>
-          {messReviewsData && messReviewsData.reviews && messReviewsData.reviews.length > 0 && (
+          {messReviewsLoading ? (
+            <div className="space-y-2 pt-1" aria-busy="true">
+              <p className="text-[13px] font-bold text-[#1c2423]">Recent Reviews</p>
+              <SkeletonList variant="review" count={2} />
+            </div>
+          ) : messReviewsError ? (
+            <ErrorState
+              compact
+              title="Reviews unavailable"
+              message={messReviewsError}
+              onRetry={() => loadMessReviews(mess.id)}
+            />
+          ) : messReviewsData && messReviewsData.reviews && messReviewsData.reviews.length > 0 ? (
             <div className="space-y-2 pt-1">
               <p className="text-[13px] font-bold text-[#1c2423]">
                 Recent Reviews ({messReviewsData.totalCount})
@@ -217,7 +246,9 @@ export function MessDetailModal() {
                 </div>
               ))}
             </div>
-          )}
+          ) : messReviewsData ? (
+            <p className="text-[12.5px] text-[#606866] pt-1">No reviews yet. Be the first to rate this mess.</p>
+          ) : null}
           <button
             type="button"
             disabled={messEnquirySending}

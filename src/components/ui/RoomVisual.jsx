@@ -1,15 +1,59 @@
-import { Map } from 'lucide-react';
-import React from 'react';
+import { ImageOff, Map } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+
+function PhotoWithPlaceholder({ url, label }) {
+  const imgRef = useRef(null);
+  const [status, setStatus] = useState('loading');
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setStatus('loaded');
+    } else {
+      setStatus('loading');
+    }
+  }, [url]);
+
+  if (status === 'error') {
+    return (
+      <div
+        className="rm-img-fallback"
+        role="img"
+        aria-label={label || 'Image unavailable'}
+      >
+        <ImageOff size={20} strokeWidth={1.75} aria-hidden="true" />
+        <span>Photo unavailable</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rm-img-wrap">
+      {status === 'loading' && (
+        <span aria-hidden="true" className="rm-skeleton rm-img-placeholder" />
+      )}
+      <img
+        ref={imgRef}
+        src={url}
+        alt={label || 'Photo'}
+        loading="lazy"
+        decoding="async"
+        onLoad={(e) => {
+          e.currentTarget.dataset.ready = 'true';
+          setStatus('loaded');
+        }}
+        onError={() => setStatus('error')}
+        className={`rm-img-el photo-grayscale ${
+          status === 'loaded' ? 'is-ready' : 'is-loading'
+        }`}
+      />
+    </div>
+  );
+}
 
 export function RoomPhotoVisual({ photo }) {
   if (photo && photo.url) {
-    return (
-      <img
-        src={photo.url}
-        alt={photo.label || 'Photo'}
-        className="w-full h-full object-cover photo-grayscale block"
-      />
-    );
+    return <PhotoWithPlaceholder url={photo.url} label={photo.label} />;
   }
 
   const kind = (photo && photo.kind) || 'room';

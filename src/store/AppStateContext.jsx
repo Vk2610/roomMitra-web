@@ -278,8 +278,61 @@ export function AppStateProvider({ children }) {
   const cityRef = useRef(city);
   cityRef.current = city;
 
+  // Async loading, hydration, and error states (centralized)
+  const [isAuthLoading, setIsAuthLoading] = useState(() =>
+    Boolean(typeof window !== 'undefined' && getAccessToken())
+  );
+  const [authHydrated, setAuthHydrated] = useState(
+    () => !(typeof window !== 'undefined' && getAccessToken())
+  );
+  const [homeLoading, setHomeLoading] = useState(true);
+  const [homeHasLoaded, setHomeHasLoaded] = useState(false);
+  const [homeError, setHomeError] = useState(null);
+  const [areasLoading, setAreasLoading] = useState(true);
+  const [areasHasLoaded, setAreasHasLoaded] = useState(false);
+  const [areasError, setAreasError] = useState(null);
+  const [citiesLoading, setCitiesLoading] = useState(true);
+  const [citiesHasLoaded, setCitiesHasLoaded] = useState(false);
+  const [citiesError, setCitiesError] = useState(null);
+  const [messLoading, setMessLoading] = useState(true);
+  const [messHasLoaded, setMessHasLoaded] = useState(false);
+  const [messError, setMessError] = useState(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+  const [searchHasLoaded, setSearchHasLoaded] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const [detailReviewsLoading, setDetailReviewsLoading] = useState(false);
+  const [detailReviewsError, setDetailReviewsError] = useState(null);
+  const [mapLoading, setMapLoading] = useState(false);
+  const [mapHasLoaded, setMapHasLoaded] = useState(false);
+  const [mapError, setMapError] = useState(null);
+  const [authDataLoading, setAuthDataLoading] = useState(() =>
+    Boolean(typeof window !== 'undefined' && getAccessToken())
+  );
+  const [authDataHasLoaded, setAuthDataHasLoaded] = useState(false);
+  const [wishlistError, setWishlistError] = useState(null);
+  const [myListingsError, setMyListingsError] = useState(null);
+  const [visitsError, setVisitsError] = useState(null);
+  const [inboxError, setInboxError] = useState(null);
+  const [notificationsError, setNotificationsError] = useState(null);
+  const [chatMessagesLoadingId, setChatMessagesLoadingId] = useState('');
+  const [chatMessagesError, setChatMessagesError] = useState(null);
+
   const toastTimerRef = useRef(null);
   const pushTimerRef = useRef(null);
+  const homeReqIdRef = useRef(0);
+  const areasReqIdRef = useRef(0);
+  const citiesReqIdRef = useRef(0);
+  const messReqIdRef = useRef(0);
+  const searchReqIdRef = useRef(0);
+  const detailReqIdRef = useRef(0);
+  const mapReqIdRef = useRef(0);
+  const authDataReqIdRef = useRef(0);
+  const chatReqIdRef = useRef(0);
+  const detailIdRef = useRef(detailId);
+  detailIdRef.current = detailId;
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -426,11 +479,15 @@ export function AppStateProvider({ children }) {
   // ============================================================================
 
   const refreshHomeFeed = useCallback(async (targetCity, targetCategory) => {
+    const reqId = ++homeReqIdRef.current;
+    setHomeLoading(true);
+    setHomeError(null);
     try {
       const feed = await api.fetchHomeFeed(
         targetCity || cityRef.current,
         mapCategoryToApi(targetCategory ?? 'All')
       );
+      if (reqId !== homeReqIdRef.current) return;
       const explore = (feed.exploreNearYou || []).map((r) => mapRoomToUi(r, 'card'));
       const popular = (feed.popularListings || []).map((r) => mapRoomToUi(r, 'card'));
       const recent = (feed.recentlyAdded || []).map((r) => mapRoomToUi(r, 'card'));
@@ -450,6 +507,7 @@ export function AppStateProvider({ children }) {
       });
       const merged = Array.from(mergedMap.values());
       setListings(merged);
+      setHomeHasLoaded(true);
 
       // Sync savedIds from feed items if authenticated
       if (getAccessToken()) {
@@ -462,73 +520,151 @@ export function AppStateProvider({ children }) {
           return next;
         });
       }
-    } catch {
-      // keep existing state on transient failure
+    } catch (err) {
+      if (reqId !== homeReqIdRef.current) return;
+      setHomeError(err instanceof Error ? err.message : 'Could not load rooms for this city.');
+      setHomeHasLoaded(true);
+    } finally {
+      if (reqId === homeReqIdRef.current) {
+        setHomeLoading(false);
+      }
+    }
+  }, []);
+
+  const refreshSupportedCities = useCallback(async () => {
+    const reqId = ++citiesReqIdRef.current;
+    setCitiesLoading(true);
+    setCitiesError(null);
+    try {
+      const cities = await api.fetchSupportedCities();
+      if (reqId !== citiesReqIdRef.current) return;
+      if (Array.isArray(cities) && cities.length > 0) {
+        setSupportedCities(cities);
+      }
+      setCitiesHasLoaded(true);
+    } catch (err) {
+      if (reqId !== citiesReqIdRef.current) return;
+      setCitiesError(err instanceof Error ? err.message : 'Could not load supported cities.');
+      setCitiesHasLoaded(true);
+    } finally {
+      if (reqId === citiesReqIdRef.current) {
+        setCitiesLoading(false);
+      }
     }
   }, []);
 
   const refreshPopularAreas = useCallback(async (targetCity) => {
+    const reqId = ++areasReqIdRef.current;
+    setAreasLoading(true);
+    setAreasError(null);
     try {
       const areas = await api.fetchPopularAreas(targetCity || cityRef.current);
+      if (reqId !== areasReqIdRef.current) return;
       if (Array.isArray(areas)) setPopularAreas(areas);
-    } catch {
-      // fallback silently
+      setAreasHasLoaded(true);
+    } catch (err) {
+      if (reqId !== areasReqIdRef.current) return;
+      setAreasError(err instanceof Error ? err.message : 'Could not load popular areas.');
+      setAreasHasLoaded(true);
+    } finally {
+      if (reqId === areasReqIdRef.current) {
+        setAreasLoading(false);
+      }
     }
   }, []);
 
   const refreshMesses = useCallback(async (targetCity, queryText, dietLabel) => {
+    const reqId = ++messReqIdRef.current;
+    setMessLoading(true);
+    setMessError(null);
     try {
       const list = await api.searchMesses({
         city: queryText ? null : (targetCity || cityRef.current),
         query: queryText || null,
         dietType: mapDietToApi(dietLabel || 'All'),
       });
+      if (reqId !== messReqIdRef.current) return;
       setMesses(list.map(mapMessToUi));
-    } catch {
-      // ignore
+      setMessHasLoaded(true);
+    } catch (err) {
+      if (reqId !== messReqIdRef.current) return;
+      setMessError(err instanceof Error ? err.message : 'Could not load mess listings.');
+      setMessHasLoaded(true);
+    } finally {
+      if (reqId === messReqIdRef.current) {
+        setMessLoading(false);
+      }
     }
   }, []);
 
   const refreshAuthenticatedData = useCallback(async () => {
     if (!getAccessToken()) return;
-    const [wishlistRes, myRoomRes, myMessRes, visitsRes, convsRes, notifsRes, recentRes] =
-      await Promise.allSettled([
-        api.fetchMyWishlist(),
-        api.fetchMyListings(),
-        api.fetchMyMessListings(),
-        api.fetchMyScheduledVisits(),
-        api.fetchInboxConversations('ALL'),
-        api.fetchNotifications('ALL'),
-        api.fetchRecentSearches(),
-      ]);
+    const reqId = ++authDataReqIdRef.current;
+    setAuthDataLoading(true);
+    setWishlistError(null);
+    setMyListingsError(null);
+    setVisitsError(null);
+    setInboxError(null);
+    setNotificationsError(null);
+    try {
+      const [wishlistRes, myRoomRes, myMessRes, visitsRes, convsRes, notifsRes, recentRes] =
+        await Promise.allSettled([
+          api.fetchMyWishlist(),
+          api.fetchMyListings(),
+          api.fetchMyMessListings(),
+          api.fetchMyScheduledVisits(),
+          api.fetchInboxConversations('ALL'),
+          api.fetchNotifications('ALL'),
+          api.fetchRecentSearches(),
+        ]);
 
-    if (wishlistRes.status === 'fulfilled') {
-      const mapped = wishlistRes.value.map((r) => mapRoomToUi(r, 'card'));
-      setWishlistItems(mapped);
-      setSavedIds(new Set(mapped.map((x) => x.id)));
-    }
-    if (myRoomRes.status === 'fulfilled') {
-      const mapped = myRoomRes.value.map((r) => mapRoomToUi(r, 'card'));
-      setMyListings(mapped);
-      setMyListingIds(mapped.map((x) => x.id));
-    }
-    if (myMessRes.status === 'fulfilled') {
-      setMyMessListings(myMessRes.value.map(mapMessToUi));
-    }
-    if (visitsRes.status === 'fulfilled') {
-      setScheduledVisits(visitsRes.value.map(mapVisitToUi));
-    }
-    if (convsRes.status === 'fulfilled') {
-      setConversations((prev) => {
-        const prevMsgsById = new Map(prev.map((c) => [c.id, c.messages || []]));
-        return convsRes.value.map((c) => mapConversationToUi(c, prevMsgsById.get(c.id) || []));
-      });
-    }
-    if (notifsRes.status === 'fulfilled') {
-      setNotifications(notifsRes.value.map(mapNotificationToUi));
-    }
-    if (recentRes.status === 'fulfilled') {
-      setRecentSearches(recentRes.value);
+      if (reqId !== authDataReqIdRef.current) return;
+
+      if (wishlistRes.status === 'fulfilled') {
+        const mapped = wishlistRes.value.map((r) => mapRoomToUi(r, 'card'));
+        setWishlistItems(mapped);
+        setSavedIds(new Set(mapped.map((x) => x.id)));
+      } else {
+        setWishlistError('Could not load saved wishlist.');
+      }
+      if (myRoomRes.status === 'fulfilled') {
+        const mapped = myRoomRes.value.map((r) => mapRoomToUi(r, 'card'));
+        setMyListings(mapped);
+        setMyListingIds(mapped.map((x) => x.id));
+      } else {
+        setMyListingsError('Could not load your room posts.');
+      }
+      if (myMessRes.status === 'fulfilled') {
+        setMyMessListings(myMessRes.value.map(mapMessToUi));
+      } else {
+        setMyListingsError((prev) => prev || 'Could not load your mess posts.');
+      }
+      if (visitsRes.status === 'fulfilled') {
+        setScheduledVisits(visitsRes.value.map(mapVisitToUi));
+      } else {
+        setVisitsError('Could not load scheduled visits.');
+      }
+      if (convsRes.status === 'fulfilled') {
+        setConversations((prev) => {
+          const prevMsgsById = new Map(prev.map((c) => [c.id, c.messages || []]));
+          return convsRes.value.map((c) => mapConversationToUi(c, prevMsgsById.get(c.id) || []));
+        });
+      } else {
+        setInboxError('Could not load your conversations.');
+      }
+      if (notifsRes.status === 'fulfilled') {
+        setNotifications(notifsRes.value.map(mapNotificationToUi));
+      } else {
+        setNotificationsError('Could not load notifications.');
+      }
+      if (recentRes.status === 'fulfilled') {
+        setRecentSearches(recentRes.value);
+      }
+      setAuthDataHasLoaded(true);
+    } finally {
+      if (reqId === authDataReqIdRef.current) {
+        setAuthDataLoading(false);
+      }
     }
   }, []);
 
@@ -537,6 +673,8 @@ export function AppStateProvider({ children }) {
       stompManager.disconnect();
       clearAuthSession(reason, broadcast);
       setUser(null);
+      setIsAuthLoading(false);
+      setAuthHydrated(true);
       setSavedIds(new Set());
       setWishlistItems([]);
       setMyListings([]);
@@ -547,6 +685,15 @@ export function AppStateProvider({ children }) {
       setNotifications([]);
       setRecentSearches([]);
       setActiveChatId('');
+      setAuthDataLoading(false);
+      setAuthDataHasLoaded(false);
+      setWishlistError(null);
+      setMyListingsError(null);
+      setVisitsError(null);
+      setInboxError(null);
+      setNotificationsError(null);
+      setChatMessagesLoadingId('');
+      setChatMessagesError(null);
     },
     []
   );
@@ -725,6 +872,7 @@ export function AppStateProvider({ children }) {
         // 1. Validate stored JWT on boot if present
         const token = getAccessToken();
         if (token) {
+          setIsAuthLoading(true);
           try {
             const me = await api.fetchMe(true);
             if (!cancelled) {
@@ -737,19 +885,22 @@ export function AppStateProvider({ children }) {
             if (!cancelled && err instanceof ApiError && (err.errorCode === 'UNAUTHENTICATED' || err.errorCode === 'NOT_FOUND')) {
               handleLocalSessionClear('LOGOUT', false);
             }
+          } finally {
+            if (!cancelled) {
+              setIsAuthLoading(false);
+              setAuthHydrated(true);
+            }
           }
+        } else if (!cancelled) {
+          setIsAuthLoading(false);
+          setAuthHydrated(true);
         }
 
         setLoadProgress(0.5);
 
-        // 2. Fetch supportedCities
-        const cities = await api.fetchSupportedCities().catch(() => null);
-        if (!cancelled && Array.isArray(cities) && cities.length > 0) {
-          setSupportedCities(cities);
-        }
-
-        // 3. Load public HomeFeed + Messes + Popular Areas for active city
+        // 2. Fetch supportedCities + public HomeFeed + Messes + Popular Areas
         await Promise.allSettled([
+          refreshSupportedCities(),
           refreshHomeFeed(cityRef.current, 'All'),
           refreshPopularAreas(cityRef.current),
           refreshMesses(cityRef.current, null, 'All'),
@@ -759,6 +910,8 @@ export function AppStateProvider({ children }) {
         setLoadProgress(0.95);
       } finally {
         if (!cancelled) {
+          setIsAuthLoading(false);
+          setAuthHydrated(true);
           setLoadProgress(1);
           setIsInitialLoading(false);
         }
@@ -769,7 +922,7 @@ export function AppStateProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [handleLocalSessionClear, refreshAuthenticatedData, refreshHomeFeed, refreshMesses, refreshPopularAreas]);
+  }, [handleLocalSessionClear, refreshAuthenticatedData, refreshHomeFeed, refreshMesses, refreshPopularAreas, refreshSupportedCities]);
 
   // Refetch HomeFeed & PopularAreas when city or homeCategory changes
   useEffect(() => {
@@ -794,6 +947,14 @@ export function AppStateProvider({ children }) {
 
   const runRoomSearch = useCallback(
     async ({ query = searchQuery, cat = resultsCategory, activeFilters = filters, sort = sortBy, offset = 0 } = {}) => {
+      const reqId = ++searchReqIdRef.current;
+      const isLoadMore = offset > 0;
+      if (isLoadMore) {
+        setSearchLoadingMore(true);
+      } else {
+        setSearchLoading(true);
+      }
+      setSearchError(null);
       try {
         const cleanQuery = (query || '').trim();
         const input = {
@@ -828,6 +989,7 @@ export function AppStateProvider({ children }) {
         };
 
         const res = await api.searchRooms(input);
+        if (reqId !== searchReqIdRef.current) return;
         const mapped = res.items.map((r) => mapRoomToUi(r, 'card'));
         setSearchTotalCount(res.totalCount);
         setSearchHasMore(res.hasMore);
@@ -836,11 +998,21 @@ export function AppStateProvider({ children }) {
         } else {
           setSearchResults((prev) => [...prev, ...mapped]);
         }
+        setSearchHasLoaded(true);
         if (getAccessToken() && cleanQuery) {
           api.fetchRecentSearches().then(setRecentSearches).catch(() => {});
         }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Could not load rooms');
+        if (reqId !== searchReqIdRef.current) return;
+        const msg = err instanceof Error ? err.message : 'Could not load rooms';
+        setSearchError(msg);
+        setSearchHasLoaded(true);
+        showToast(msg);
+      } finally {
+        if (reqId === searchReqIdRef.current) {
+          setSearchLoading(false);
+          setSearchLoadingMore(false);
+        }
       }
     },
     [filters, resultsCategory, searchQuery, showToast, sortBy]
@@ -870,15 +1042,27 @@ export function AppStateProvider({ children }) {
   const openDetail = useCallback(
     async (id) => {
       if (!id || id === 'preview-card') return;
+      const reqId = ++detailReqIdRef.current;
+      const isDifferentRoom = detailIdRef.current !== id;
       setDetailId(id);
       setDetailSlide(0);
       setHoverPeek(null);
+      if (isDifferentRoom) {
+        setDetailData(null);
+        setDetailMovingInCost(null);
+        setDetailReviews(null);
+      }
+      setDetailLoading(true);
+      setDetailError(null);
+      setDetailReviewsLoading(true);
+      setDetailReviewsError(null);
       navigateTo('detail');
       try {
         const [detailRes, reviewsRes] = await Promise.allSettled([
           api.fetchRoomDetail(id),
           api.fetchRoomReviews(id),
         ]);
+        if (reqId !== detailReqIdRef.current) return;
         if (detailRes.status === 'fulfilled') {
           const uiRoom = mapRoomToUi(detailRes.value.listing, 'detail');
           setDetailData(uiRoom);
@@ -889,13 +1073,23 @@ export function AppStateProvider({ children }) {
               : [uiRoom, ...prev]
           );
         } else {
+          setDetailError('This room is unavailable or could not be loaded.');
           showToast('Room is unavailable');
         }
         if (reviewsRes.status === 'fulfilled') {
           setDetailReviews(reviewsRes.value);
+        } else {
+          setDetailReviewsError('Could not load reviews right now.');
         }
       } catch {
+        if (reqId !== detailReqIdRef.current) return;
+        setDetailError('Failed to load room details. Please try again.');
         showToast('Failed to load room details');
+      } finally {
+        if (reqId === detailReqIdRef.current) {
+          setDetailLoading(false);
+          setDetailReviewsLoading(false);
+        }
       }
     },
     [navigateTo, showToast]
@@ -903,15 +1097,26 @@ export function AppStateProvider({ children }) {
 
   const refreshMapPins = useCallback(
     async (radiusKm = mapRadius) => {
+      const reqId = ++mapReqIdRef.current;
+      setMapLoading(true);
+      setMapError(null);
       try {
         const pins = await api.fetchMapRooms(cityRef.current, radiusKm, null);
+        if (reqId !== mapReqIdRef.current) return;
         const mapped = pins.map(mapMapPinToUi);
         setMapPins(mapped);
+        setMapHasLoaded(true);
         if (mapped.length > 0) {
           setMapSelectedId((prev) => (mapped.some((m) => m.id === prev) ? prev : mapped[0].id));
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        if (reqId !== mapReqIdRef.current) return;
+        setMapError(err instanceof Error ? err.message : 'Could not load nearby map listings.');
+        setMapHasLoaded(true);
+      } finally {
+        if (reqId === mapReqIdRef.current) {
+          setMapLoading(false);
+        }
       }
     },
     [mapRadius]
@@ -1078,18 +1283,27 @@ export function AppStateProvider({ children }) {
   const openChat = useCallback(
     async (cid) => {
       if (!requireAuth('open your Inbox')) return;
+      const reqId = ++chatReqIdRef.current;
       setActiveChatId(cid);
+      setChatMessagesLoadingId(cid);
+      setChatMessagesError(null);
       setConversations((prev) => prev.map((c) => (c.id === cid ? { ...c, unread: 0 } : c)));
       navigateTo('chat');
       try {
         const msgs = await api.fetchConversationMessages(cid, 50);
+        if (reqId !== chatReqIdRef.current) return;
         const mapped = msgs.map((m) => mapMessageToUi(m, userRef.current?.id));
         setConversations((prev) =>
           prev.map((c) => (c.id === cid ? { ...c, unread: 0, messages: mapped } : c))
         );
         stompManager.sendChatRead({ conversationId: cid, upToMessageId: null });
-      } catch {
-        // ignore
+      } catch (err) {
+        if (reqId !== chatReqIdRef.current) return;
+        setChatMessagesError(err instanceof Error ? err.message : 'Could not load messages.');
+      } finally {
+        if (reqId === chatReqIdRef.current) {
+          setChatMessagesLoadingId('');
+        }
       }
     },
     [navigateTo, requireAuth]
@@ -1331,6 +1545,8 @@ export function AppStateProvider({ children }) {
       const uiUser = mapUserToUi(rawUser);
       persistAuthSession(accessToken, refreshToken, rawUser, true);
       setUser(uiUser);
+      setIsAuthLoading(false);
+      setAuthHydrated(true);
       stompManager.connect();
       await refreshAuthenticatedData();
       if (!opts.stayOnAuth) {
@@ -1463,6 +1679,40 @@ export function AppStateProvider({ children }) {
     actionProgress,
     skipInitialLoader,
     runWithLoader,
+    isAuthLoading,
+    authHydrated,
+    homeLoading,
+    homeHasLoaded,
+    homeError,
+    areasLoading,
+    areasHasLoaded,
+    areasError,
+    citiesLoading,
+    citiesHasLoaded,
+    citiesError,
+    messLoading,
+    messHasLoaded,
+    messError,
+    searchLoading,
+    searchLoadingMore,
+    searchHasLoaded,
+    searchError,
+    detailLoading,
+    detailError,
+    detailReviewsLoading,
+    detailReviewsError,
+    mapLoading,
+    mapHasLoaded,
+    mapError,
+    authDataLoading,
+    authDataHasLoaded,
+    wishlistError,
+    myListingsError,
+    visitsError,
+    inboxError,
+    notificationsError,
+    chatMessagesLoadingId,
+    chatMessagesError,
     user,
     authMode,
     setAuthMode,
@@ -1477,6 +1727,8 @@ export function AppStateProvider({ children }) {
     navigateTo,
     navigateBack,
     refreshHomeFeed,
+    refreshSupportedCities,
+    refreshPopularAreas,
     refreshMesses,
     refreshMapPins,
     refreshAuthenticatedData,

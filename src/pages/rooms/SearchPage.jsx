@@ -2,12 +2,21 @@ import { ArrowLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as api from '../../features/rooms/api/roomApi';
+import { ErrorState, SkeletonList } from '../../components/ui/skeleton';
 
 export function SearchPage() {
   const {
     city,
     popularAreas,
     supportedCities,
+    areasLoading,
+    areasHasLoaded,
+    areasError,
+    citiesLoading,
+    citiesHasLoaded,
+    citiesError,
+    refreshPopularAreas,
+    refreshSupportedCities,
     searchDraft,
     setSearchDraft,
     recentSearches,
@@ -19,6 +28,10 @@ export function SearchPage() {
 
   const q = (searchDraft || '').trim().toLowerCase();
   const cityMatches = (supportedCities || []).filter((c) => c.name.toLowerCase().includes(q));
+  const isAreaListLoading = q
+    ? Boolean(citiesLoading && !citiesHasLoaded && cityMatches.length === 0)
+    : Boolean(areasLoading && !areasHasLoaded && popularAreas.length === 0);
+  const displayItems = q ? cityMatches : popularAreas;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -126,31 +139,53 @@ export function SearchPage() {
               All {city}
             </button>
           </div>
-          <div className="grid">
-            {(q ? cityMatches : popularAreas).map((item) => {
-              const isCityMatch = Boolean(q);
-              const title = item.name;
-              const badge = isCityMatch ? (item.isActive ? 'Active' : '') : item.activeListingCount;
-              const subtitle = isCityMatch ? item.note : item.subtitle;
-              return (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => executeSearch(isCityMatch ? title : city)}
-                  className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[15px] font-semibold text-gray-900 truncate">
-                      {title}
-                    </span>
-                    {badge !== '' && (
-                      <span className="ml-2 text-[12px] font-bold text-gray-900">{badge}</span>
-                    )}
-                  </div>
-                  <p className="text-[13px] text-gray-500 truncate mt-1">{subtitle}</p>
-                </button>
-              );
-            })}
+          <div className="grid" aria-busy={isAreaListLoading || undefined}>
+            {isAreaListLoading ? (
+              <SkeletonList variant="area-row" count={5} />
+            ) : q && citiesError && supportedCities.length === 0 ? (
+              <ErrorState
+                compact
+                title="Could not load cities"
+                message={citiesError}
+                onRetry={refreshSupportedCities}
+              />
+            ) : !q && areasError && popularAreas.length === 0 ? (
+              <ErrorState
+                compact
+                title="Could not load popular areas"
+                message={areasError}
+                onRetry={() => refreshPopularAreas(city)}
+              />
+            ) : displayItems.length === 0 ? (
+              <p className="py-4 text-[13.5px] text-gray-500">
+                {q ? `No supported cities match "${searchDraft.trim()}".` : `No popular areas listed for ${city} yet.`}
+              </p>
+            ) : (
+              displayItems.map((item) => {
+                const isCityMatch = Boolean(q);
+                const title = item.name;
+                const badge = isCityMatch ? (item.isActive ? 'Active' : '') : item.activeListingCount;
+                const subtitle = isCityMatch ? item.note : item.subtitle;
+                return (
+                  <button
+                    key={title}
+                    type="button"
+                    onClick={() => executeSearch(isCityMatch ? title : city)}
+                    className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] font-semibold text-gray-900 truncate">
+                        {title}
+                      </span>
+                      {badge !== '' && (
+                        <span className="ml-2 text-[12px] font-bold text-gray-900">{badge}</span>
+                      )}
+                    </div>
+                    <p className="text-[13px] text-gray-500 truncate mt-1">{subtitle}</p>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 

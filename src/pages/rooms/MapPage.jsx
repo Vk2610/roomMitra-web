@@ -3,11 +3,19 @@ import React, { useEffect } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { formatINR, formatVacancyShort, getListingPhotos } from '../../lib/formatters';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
+import {
+  ErrorState,
+  RefetchBanner,
+  SkeletonPage,
+} from '../../components/ui/skeleton';
 export function MapPage() {
   const {
     city,
     listings,
     mapPins,
+    mapLoading,
+    mapHasLoaded,
+    mapError,
     mapRadius,
     setMapRadius,
     mapSelectedId,
@@ -21,8 +29,14 @@ export function MapPage() {
     refreshMapPins(mapRadius);
   }, [city, mapRadius, refreshMapPins]);
   const mapItems =
-    mapPins && mapPins.length > 0 ? mapPins : listings.filter((x) => x.distance <= mapRadius);
-  const selected = mapItems.find((x) => x.id === mapSelectedId) || mapItems[0] || listings[0];
+    mapPins && mapPins.length > 0
+      ? mapPins
+      : mapHasLoaded
+        ? []
+        : listings.filter((x) => x.distance <= mapRadius);
+  const selected = mapItems.find((x) => x.id === mapSelectedId) || mapItems[0] || null;
+  const isInitialLoading = Boolean(mapLoading && !mapHasLoaded && mapItems.length === 0);
+  const isRefetching = Boolean(mapLoading && (mapHasLoaded || mapItems.length > 0));
   return (
     <div className="workspace location-page">
       {/* Map Top Bar */}
@@ -68,9 +82,40 @@ export function MapPage() {
         </div>
       </div>
       {/* Web Split View: Property List + Interactive Grayscale Map */}
-      <div className="location-split">
+      {isInitialLoading ? (
+        <SkeletonPage variant="map" message={`Loading rooms around ${city}`} />
+      ) : mapError && mapItems.length === 0 ? (
+        <div className="market-width py-6">
+          <ErrorState
+            title={`Could not load map listings in ${city}`}
+            message={mapError}
+            onRetry={() => refreshMapPins(mapRadius)}
+          />
+        </div>
+      ) : (
+      <div className="location-split" aria-busy={isRefetching || undefined}>
         {/* Left List Panel (Desktop) */}
         <div className="location-list" aria-label="Nearby rooms">
+          {isRefetching && (
+            <div className="px-4 pt-3">
+              <RefetchBanner visible label={`Updating ${mapRadius} km results…`} />
+            </div>
+          )}
+          {mapError && (
+            <div className="px-4 pb-2">
+              <ErrorState
+                compact
+                title="Refresh failed"
+                message={mapError}
+                onRetry={() => refreshMapPins(mapRadius)}
+              />
+            </div>
+          )}
+          {!mapItems.length && (
+            <p className="p-6 text-sm text-[#606866]">
+              No rooms found within {mapRadius} km of {city}.
+            </p>
+          )}
           {mapItems.map((item) => {
             const active = selected && selected.id === item.id;
             return (
@@ -170,6 +215,7 @@ export function MapPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

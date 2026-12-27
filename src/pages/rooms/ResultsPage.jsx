@@ -4,6 +4,13 @@ import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { createDefaultFilters } from '../../lib/filterEngine';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
+import {
+  ErrorState,
+  RefetchBanner,
+  Skeleton,
+  SkeletonCard,
+  SkeletonPage,
+} from '../../components/ui/skeleton';
 
 export function ResultsPage() {
   const {
@@ -12,6 +19,10 @@ export function ResultsPage() {
     searchTotalCount,
     searchHasMore,
     searchQuery,
+    searchLoading,
+    searchLoadingMore,
+    searchHasLoaded,
+    searchError,
     resultsCategory,
     setResultsCategory,
     setFilters,
@@ -25,6 +36,8 @@ export function ResultsPage() {
   const areaLabel = searchQuery || `All ${city}`;
 
   const results = searchResults;
+  const isInitialLoading = Boolean(searchLoading && (!searchHasLoaded || results.length === 0));
+  const isRefetching = Boolean(searchLoading && searchHasLoaded && results.length > 0);
 
   return (
     <div className="market">
@@ -57,11 +70,18 @@ export function ResultsPage() {
         </div>
         <div className="section-line">
           <h1>
-            {searchTotalCount || results.length} Rooms &amp; Flats in {areaLabel}
+            {isInitialLoading ? (
+              <span className="inline-flex items-center gap-2 align-middle">
+                <Skeleton width={210} height={24} radius={6} />
+              </span>
+            ) : (
+              `${searchTotalCount || results.length} Rooms & Flats in ${areaLabel}`
+            )}
           </h1>
           <select
             aria-label="Sort results"
             value={sortBy}
+            disabled={isInitialLoading}
             onChange={(e) => {
               const nextSort = e.target.value;
               setSortBy(nextSort);
@@ -75,43 +95,71 @@ export function ResultsPage() {
             <option value="rating">Top Rated</option>
           </select>
         </div>
-        {results.length > 0 ? (
-          <>
-            <div className="property-grid">
-              {results.map((item) => (
-                <RichHorizontalCard discovery key={item.id} item={item} showFurnishing={true} />
-              ))}
-            </div>
-            {searchHasMore && (
-              <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => runRoomSearch({ offset: results.length })}
-                  className="h-11 px-6 rounded-lg bg-white border border-gray-300 text-gray-900 text-[13.5px] font-semibold hover:border-brand"
-                >
-                  Load more rooms
-                </button>
+        <div aria-busy={isInitialLoading || isRefetching || searchLoadingMore || undefined}>
+          <RefetchBanner
+            visible={isRefetching}
+            label="Updating matching rooms…"
+          />
+          {isInitialLoading ? (
+            <SkeletonPage variant="results" message={`Searching rooms in ${areaLabel}`} />
+          ) : searchError && results.length === 0 ? (
+            <ErrorState
+              title="Could not load search results"
+              message={searchError}
+              onRetry={() => runRoomSearch({ offset: 0 })}
+            />
+          ) : results.length > 0 ? (
+            <>
+              {searchError && (
+                <ErrorState
+                  compact
+                  title="Could not refresh results"
+                  message={searchError}
+                  onRetry={() => runRoomSearch({ offset: 0 })}
+                />
+              )}
+              <div className="property-grid">
+                {results.map((item) => (
+                  <RichHorizontalCard discovery key={item.id} item={item} showFurnishing={true} />
+                ))}
+                {searchLoadingMore &&
+                  Array.from({ length: 3 }).map((_, idx) => (
+                    <SkeletonCard key={`more-skel-${idx}`} variant="room-discovery" />
+                  ))}
               </div>
-            )}
-          </>
-        ) : (
-          <div className="empty-copy">
-            <p className="text-[16px] font-bold text-gray-900">No properties match your filters</p>
-            <p className="text-[13.5px] text-gray-500 mt-1">
-              Try increasing your budget or resetting active filters.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setFilters(createDefaultFilters());
-                setResultsCategory('All');
-              }}
-              className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[13.5px] font-semibold"
-            >
-              Reset Filters
-            </button>
-          </div>
-        )}
+              {searchHasMore && !searchLoadingMore && (
+                <div className="mt-6 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => runRoomSearch({ offset: results.length })}
+                    className="h-11 px-6 rounded-lg bg-white border border-gray-300 text-gray-900 text-[13.5px] font-semibold hover:border-brand"
+                  >
+                    Load more rooms
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="empty-copy">
+              <p className="text-[16px] font-bold text-gray-900">No properties match your filters</p>
+              <p className="text-[13.5px] text-gray-500 mt-1">
+                Try increasing your budget or resetting active filters.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const fresh = createDefaultFilters();
+                  setFilters(fresh);
+                  setResultsCategory('All');
+                  runRoomSearch({ cat: 'All', activeFilters: fresh, offset: 0 });
+                }}
+                className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[13.5px] font-semibold"
+              >
+                Reset Filters
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

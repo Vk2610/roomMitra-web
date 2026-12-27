@@ -1,15 +1,31 @@
 import { BadgeCheck, ChevronRight, LogOut, Minus, Plus, UserRound } from 'lucide-react';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as authApi from '../../features/auth/api/authApi';
 import * as roomApi from '../../features/rooms/api/roomApi';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
 import { formatINR } from '../../lib/formatters';
+import {
+  ErrorState,
+  RefetchBanner,
+  SkeletonCard,
+  SkeletonList,
+  SkeletonPage,
+} from '../../components/ui/skeleton';
 export function ProfilePage() {
   const {
     city,
     user,
     popularAreas,
+    areasLoading,
+    areasHasLoaded,
+    areasError,
+    isAuthLoading,
+    authDataLoading,
+    authDataHasLoaded,
+    visitsError,
+    myListingsError,
+    refreshPopularAreas,
     openAuth,
     logoutUser,
     myListings,
@@ -30,7 +46,25 @@ export function ProfilePage() {
     navigateTo,
     showToast,
   } = useAppState();
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [user?.avatarUrl]);
   const totalPosts = myListings.length + myMessListings.length;
+  const isInitialAuthDataLoading = Boolean(
+    user && authDataLoading && !authDataHasLoaded
+  );
+  const isRefetchingAuthData = Boolean(user && authDataLoading && authDataHasLoaded);
+  const isAreasInitialLoading = Boolean(
+    areasLoading && !areasHasLoaded && popularAreas.length === 0
+  );
+  if (isAuthLoading && !user) {
+    return (
+      <div className="workspace">
+        <SkeletonPage variant="profile" message="Restoring your session" />
+      </div>
+    );
+  }
   const handleQuickVacancy = async (room, delta) => {
     const nextVac = Math.max(0, Math.min(room.maxOccupancy || 10, (room.vacancy || 0) + delta));
     try {
@@ -48,10 +82,11 @@ export function ProfilePage() {
           {user ? (
             <div className="identity">
               <div className="flex items-center gap-4">
-                {user.avatarUrl ? (
+                {user.avatarUrl && !avatarFailed ? (
                   <img
                     src={user.avatarUrl}
                     alt={user.name}
+                    onError={() => setAvatarFailed(true)}
                     className="w-[54px] h-[54px] rounded-lg object-cover border border-[#c6cfcb] shrink-0"
                   />
                 ) : (
@@ -161,9 +196,18 @@ export function ProfilePage() {
             ))}
           </div>
         </div>
-        <div className="account-content">
+        <div className="account-content" aria-busy={isInitialAuthDataLoading || isRefetchingAuthData || undefined}>
+          <RefetchBanner visible={isRefetchingAuthData} label="Syncing account data…" />
           {profileTab === 'visits' &&
-            (scheduledVisits.length > 0 ? (
+            (isInitialAuthDataLoading && scheduledVisits.length === 0 ? (
+              <SkeletonList variant="visit-row" count={3} />
+            ) : visitsError && scheduledVisits.length === 0 ? (
+              <ErrorState
+                title="Could not load scheduled visits"
+                message={visitsError}
+                onRetry={refreshAuthenticatedData}
+              />
+            ) : scheduledVisits.length > 0 ? (
               <div className="visit-list">
                 {scheduledVisits.map((v) => {
                   const isLister = user && v.listerUserId === user.id;
@@ -245,7 +289,19 @@ export function ProfilePage() {
               </div>
             ))}
           {profileTab === 'listings' &&
-            (totalPosts > 0 ? (
+            (isInitialAuthDataLoading && totalPosts === 0 ? (
+              <div className="property-grid">
+                {Array.from({ length: 2 }).map((_, i) => (
+                  <SkeletonCard key={i} variant="room-discovery" />
+                ))}
+              </div>
+            ) : myListingsError && totalPosts === 0 ? (
+              <ErrorState
+                title="Could not load your listings"
+                message={myListingsError}
+                onRetry={refreshAuthenticatedData}
+              />
+            ) : totalPosts > 0 ? (
               <div className="space-y-6">
                 {myListings.length > 0 && (
                   <div className="space-y-3">
@@ -382,25 +438,39 @@ export function ProfilePage() {
             ))}
           {profileTab === 'searches' && (
             <div className="directory">
-              {!popularAreas.length && (
+              {isAreasInitialLoading ? (
+                <div className="col-span-full">
+                  <SkeletonList variant="area-row" count={4} />
+                </div>
+              ) : areasError && popularAreas.length === 0 ? (
+                <div className="col-span-full">
+                  <ErrorState
+                    compact
+                    title="Could not load saved areas"
+                    message={areasError}
+                    onRetry={() => refreshPopularAreas(city)}
+                  />
+                </div>
+              ) : !popularAreas.length ? (
                 <p className="text-sm text-[#606866]">No saved areas yet.</p>
+              ) : (
+                popularAreas.slice(0, 8).map((a) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    onClick={() => executeSearch(city)}
+                    className="directory-row"
+                  >
+                    <div>
+                      <p className="text-[15px] font-bold text-[#1c2423]">{a.name}</p>
+                      <p className="text-[13px] text-[#606866] mt-0.5">{a.subtitle}</p>
+                    </div>
+                    <span className="text-gray-400">
+                      <ChevronRight size={18} />
+                    </span>
+                  </button>
+                ))
               )}
-              {popularAreas.slice(0, 8).map((a) => (
-                <button
-                  key={a.name}
-                  type="button"
-                  onClick={() => executeSearch(city)}
-                  className="directory-row"
-                >
-                  <div>
-                    <p className="text-[15px] font-bold text-[#1c2423]">{a.name}</p>
-                    <p className="text-[13px] text-[#606866] mt-0.5">{a.subtitle}</p>
-                  </div>
-                  <span className="text-gray-400">
-                    <ChevronRight size={18} />
-                  </span>
-                </button>
-              ))}
             </div>
           )}
         </div>

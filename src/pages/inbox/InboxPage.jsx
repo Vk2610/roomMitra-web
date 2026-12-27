@@ -1,15 +1,29 @@
 import { ArrowLeft, Bell, CalendarDays, Check, CheckCheck, Send } from 'lucide-react';
 import React, { useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
+import {
+  ErrorState,
+  RefetchBanner,
+  SkeletonList,
+  SkeletonPage,
+} from '../../components/ui/skeleton';
 export function InboxPage() {
   const {
     activeScreen,
     city,
+    user,
     conversations,
     inboxTab,
     setInboxTab,
     activeChatId,
     stompConnected,
+    isAuthLoading,
+    authDataLoading,
+    authDataHasLoaded,
+    inboxError,
+    chatMessagesLoadingId,
+    chatMessagesError,
+    refreshAuthenticatedData,
     openChat,
     openDetail,
     respondToVisit,
@@ -20,6 +34,10 @@ export function InboxPage() {
     navigateBack,
   } = useAppState();
   const [chatInput, setChatInput] = useState('');
+  const isInitialInboxLoading = Boolean(
+    isAuthLoading || (user && authDataLoading && !authDataHasLoaded && conversations.length === 0)
+  );
+  const isRefetchingInbox = Boolean(user && authDataLoading && authDataHasLoaded);
   const shown =
     inboxTab === 'visits'
       ? conversations.filter((c) => c.hasVisitRequest)
@@ -28,12 +46,24 @@ export function InboxPage() {
         : conversations;
   const activeConv = conversations.find((c) => c.id === activeChatId) || conversations[0];
   const isMobileChatOpen = activeScreen === 'chat';
+  const isActiveThreadLoading = Boolean(
+    activeConv && chatMessagesLoadingId === activeConv.id && (!activeConv.messages || activeConv.messages.length === 0)
+  );
   const handleSend = (e) => {
     e.preventDefault();
     if (!chatInput.trim() || !activeConv) return;
     sendChatMessage(activeConv.id, chatInput);
     setChatInput('');
   };
+  if (isInitialInboxLoading) {
+    return (
+      <div className="workspace mailbox">
+        <div className="market-width">
+          <SkeletonPage variant="inbox" message="Loading inbox conversations" />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="workspace mailbox">
       <div className="market-width">
@@ -80,8 +110,24 @@ export function InboxPage() {
                 ))}
               </div>
             </div>
-            <div className="conversation-list">
-              {shown.map((conv) => {
+            <div className="conversation-list" aria-busy={isRefetchingInbox || undefined}>
+              {isRefetchingInbox && (
+                <div className="px-3 pt-2">
+                  <RefetchBanner visible label="Syncing inbox…" />
+                </div>
+              )}
+              {inboxError && conversations.length === 0 ? (
+                <div className="p-3">
+                  <ErrorState
+                    compact
+                    title="Could not load inbox"
+                    message={inboxError}
+                    onRetry={refreshAuthenticatedData}
+                  />
+                </div>
+              ) : (
+                <>
+                  {shown.map((conv) => {
                 const last = conv.messages && conv.messages[conv.messages.length - 1];
                 const preview =
                   last && last.visitCard
@@ -128,7 +174,9 @@ export function InboxPage() {
                 );
               })}
               {!shown.length && (
-                <p className="py-8 text-sm text-[#606866]">No conversations here yet.</p>
+                <p className="py-8 px-3 text-sm text-[#606866]">No conversations here yet.</p>
+              )}
+                </>
               )}
             </div>
           </div>
@@ -174,8 +222,18 @@ export function InboxPage() {
                     </button>
                   </div>
                 </div>
-                <div className="messages">
-                  {activeConv.messages.map((m, idx) => {
+                <div className="messages" aria-busy={isActiveThreadLoading || undefined}>
+                  {isActiveThreadLoading ? (
+                    <SkeletonList variant="message-thread" count={5} />
+                  ) : chatMessagesError && (!activeConv.messages || activeConv.messages.length === 0) ? (
+                    <ErrorState
+                      compact
+                      title="Could not load messages"
+                      message={chatMessagesError}
+                      onRetry={() => openChat(activeConv.id)}
+                    />
+                  ) : (
+                    activeConv.messages.map((m, idx) => {
                     if (m.visitCard) {
                       const vc = m.visitCard;
                       const isActiveVisit = !['CANCELLED', 'COMPLETED'].includes(vc.apiStatus);
@@ -261,7 +319,8 @@ export function InboxPage() {
                         </span>
                       </div>
                     );
-                  })}
+                  })
+                  )}
                 </div>
                 <form onSubmit={handleSend} className="composer">
                   <input

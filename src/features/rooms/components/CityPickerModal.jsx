@@ -1,11 +1,26 @@
 import { LocateFixed, MapPin, X } from 'lucide-react';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
+import { ErrorState, SkeletonList } from '../../../components/ui/skeleton';
 import React from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 
 export function CityPickerModal() {
-  const { city, setCity, supportedCities, activeModal, setActiveModal, showToast } = useAppState();
+  const {
+    city,
+    setCity,
+    supportedCities,
+    citiesLoading,
+    citiesHasLoaded,
+    citiesError,
+    refreshSupportedCities,
+    activeModal,
+    setActiveModal,
+    showToast,
+  } = useAppState();
   if (activeModal !== 'city') return null;
+  const isInitialLoading = Boolean(
+    citiesLoading && !citiesHasLoaded && (!supportedCities || supportedCities.length === 0)
+  );
 
   const handleUseGpsCity = () => {
     if (!navigator.geolocation) {
@@ -54,33 +69,48 @@ export function CityPickerModal() {
         >
           <LocateFixed size={16} /> Use Current Location
         </button>
-        <div className="space-y-2.5">
-          {(supportedCities || []).map((c) => {
-            const active = city === c.name;
-            return (
-              <button
-                key={c.name}
-                type="button"
-                onClick={() => {
-                  setCity(c.name);
-                  setActiveModal(null);
-                  showToast(`City switched to ${c.name}`);
-                }}
-                className={`w-full p-4 rounded-lg border flex items-center justify-between transition-all ${
-                  active
-                    ? 'bg-brand text-white border-brand'
-                    : 'bg-[#f7f8f8] text-[#1c2423] border-[#e3e6e5] hover:border-gray-400'
-                }`}
-              >
-                <span className="text-[15px] font-semibold inline-flex items-center gap-2">
-                  <MapPin size={16} strokeWidth={2} /> {c.name}
-                </span>
-                <span className={`text-[13px] ${active ? 'text-gray-300' : 'text-[#606866]'}`}>
-                  {c.note}
-                </span>
-              </button>
-            );
-          })}
+        <div className="space-y-2.5" aria-busy={isInitialLoading || undefined}>
+          {isInitialLoading ? (
+            <SkeletonList variant="city-row" count={4} />
+          ) : citiesError && (!supportedCities || supportedCities.length === 0) ? (
+            <ErrorState
+              compact
+              title="Could not load cities"
+              message={citiesError}
+              onRetry={refreshSupportedCities}
+            />
+          ) : supportedCities && supportedCities.length > 0 ? (
+            supportedCities.map((c) => {
+              const active = city === c.name;
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => {
+                    setCity(c.name);
+                    setActiveModal(null);
+                    showToast(`City switched to ${c.name}`);
+                  }}
+                  className={`w-full p-4 rounded-lg border flex items-center justify-between transition-all ${
+                    active
+                      ? 'bg-brand text-white border-brand'
+                      : 'bg-[#f7f8f8] text-[#1c2423] border-[#e3e6e5] hover:border-gray-400'
+                  }`}
+                >
+                  <span className="text-[15px] font-semibold inline-flex items-center gap-2">
+                    <MapPin size={16} strokeWidth={2} /> {c.name}
+                  </span>
+                  <span className={`text-[13px] ${active ? 'text-gray-300' : 'text-[#606866]'}`}>
+                    {c.note}
+                  </span>
+                </button>
+              );
+            })
+          ) : (
+            <p className="py-4 text-[13.5px] text-[#606866] text-center">
+              No additional cities available right now.
+            </p>
+          )}
         </div>
       </div>
     </ModalFrame>

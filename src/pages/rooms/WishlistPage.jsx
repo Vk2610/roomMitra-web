@@ -2,12 +2,36 @@ import { ArrowLeft } from 'lucide-react';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
+import {
+  ErrorState,
+  RefetchBanner,
+  Skeleton,
+  SkeletonPage,
+} from '../../components/ui/skeleton';
 export function WishlistPage() {
-  const { city, listings, wishlistItems, savedIds, navigateBack, navigateTo } = useAppState();
+  const {
+    city,
+    user,
+    listings,
+    wishlistItems,
+    savedIds,
+    isAuthLoading,
+    authDataLoading,
+    authDataHasLoaded,
+    wishlistError,
+    refreshAuthenticatedData,
+    openAuth,
+    navigateBack,
+    navigateTo,
+  } = useAppState();
   const saved =
     wishlistItems && wishlistItems.length > 0
       ? wishlistItems.filter((x) => savedIds.has(x.id))
       : listings.filter((x) => savedIds.has(x.id));
+  const isInitialLoading = Boolean(
+    isAuthLoading || (user && authDataLoading && !authDataHasLoaded && saved.length === 0)
+  );
+  const isRefetching = Boolean(user && authDataLoading && authDataHasLoaded);
   return (
     <div className="market workspace">
       <div className="market-width">
@@ -23,12 +47,25 @@ export function WishlistPage() {
           <div>
             <h1 className="text-[20px] font-bold text-[#1c2423] leading-none">Saved Wishlist</h1>
             <p className="text-[13px] text-[#606866] mt-1">
-              {saved.length} saved stays in {city}
+              {isInitialLoading ? (
+                <Skeleton width={128} height={13} radius={4} className="mt-1" />
+              ) : (
+                `${saved.length} saved stays in ${city}`
+              )}
             </p>
           </div>
         </div>
-        {saved.length > 0 ? (
-          <div className="property-grid">
+        <RefetchBanner visible={isRefetching} label="Refreshing wishlist…" className="mt-4" />
+        {isInitialLoading ? (
+          <SkeletonPage variant="wishlist" message="Loading your saved wishlist" />
+        ) : wishlistError && saved.length === 0 ? (
+          <ErrorState
+            title="Could not load saved wishlist"
+            message={wishlistError}
+            onRetry={refreshAuthenticatedData}
+          />
+        ) : saved.length > 0 ? (
+          <div className="property-grid" aria-busy={isRefetching || undefined}>
             {saved.map((item) => (
               <RichHorizontalCard discovery key={item.id} item={item} showFurnishing={true} />
             ))}
@@ -37,14 +74,16 @@ export function WishlistPage() {
           <div className="empty-copy">
             <p className="text-[16px] font-bold text-[#1c2423]">No saved rooms yet</p>
             <p className="text-[14px] text-[#606866] mt-1">
-              Tap the heart icon on any listing to save it here.
+              {user
+                ? 'Tap the heart icon on any listing to save it here.'
+                : 'Sign in and tap the heart icon on any listing to save it across devices.'}
             </p>
             <button
               type="button"
-              onClick={() => navigateTo('home')}
+              onClick={() => (user ? navigateTo('home') : openAuth('signin'))}
               className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
             >
-              Explore Rooms
+              {user ? 'Explore Rooms' : 'Sign In'}
             </button>
           </div>
         )}

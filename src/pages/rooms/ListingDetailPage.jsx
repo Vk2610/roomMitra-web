@@ -4,6 +4,13 @@ import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { formatINR, formatVacancy, getListingPhotos } from '../../lib/formatters';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
+import {
+  ErrorState,
+  RefetchBanner,
+  SkeletonList,
+  SkeletonPage,
+  SkeletonTable,
+} from '../../components/ui/skeleton';
 export function ListingDetailPage() {
   const {
     city,
@@ -13,12 +20,17 @@ export function ListingDetailPage() {
     detailData,
     detailMovingInCost,
     detailReviews,
+    detailLoading,
+    detailError,
+    detailReviewsLoading,
+    detailReviewsError,
     detailSlide,
     setDetailSlide,
     savedIds,
     toggleSave,
     openRating,
     openReport,
+    openDetail,
     setHoverPeek,
     openVisitModal,
     openChatForListing,
@@ -30,35 +42,46 @@ export function ListingDetailPage() {
   } = useAppState();
   const item =
     (detailData && detailData.id === detailId ? detailData : null) ||
-    listings.find((x) => x.id === detailId) ||
-    listings[0];
-  if (!item) {
+    (detailId ? listings.find((x) => x.id === detailId) : listings[0]) ||
+    null;
+  if (!item && detailLoading) {
+    return <SkeletonPage variant="detail" message="Loading room details" />;
+  }
+  if (!item && detailError) {
     return (
-      <div className="workspace">
+      <div className="workspace room-detail">
         <div className="market-width space-y-4">
-          <p role="status" className="text-lg font-semibold">
-            Loading room details…
-          </p>
-          <div aria-hidden="true" className="gallery-cover max-w-2xl animate-pulse" />
           <button
             type="button"
             onClick={navigateBack}
-            className="h-10 px-5 rounded-lg bg-brand text-white text-[14px] font-semibold"
+            className="inline-flex gap-2 items-center text-sm font-semibold h-10"
           >
-            Go Back
+            <ArrowLeft size={18} />
+            <span>Back</span>
           </button>
+          <ErrorState
+            title="Unable to load room details"
+            message={detailError}
+            onRetry={detailId ? () => openDetail(detailId) : navigateBack}
+            retryLabel={detailId ? 'Try again' : 'Go Back'}
+          />
         </div>
       </div>
     );
   }
+  if (!item) {
+    return <SkeletonPage variant="detail" message="Loading room details" />;
+  }
+  const isRefetchingDetail = Boolean(detailLoading && detailData?.id === item.id);
   const isOwnListing = Boolean(user && item.owner?.id && user.id === item.owner.id);
   const photos = getListingPhotos(item);
   const slideIdx = detailSlide % Math.max(1, photos.length);
   const activePhoto = photos[slideIdx] || { label: item.title, kind: 'room' };
   const isLiked = savedIds.has(item.id);
   return (
-    <div className="workspace room-detail">
+    <div className="workspace room-detail" aria-busy={isRefetchingDetail || undefined}>
       <div className="market-width">
+        <RefetchBanner visible={isRefetchingDetail} label="Refreshing room details…" />
         {/* Top Breadcrumb Bar */}
         <div className="detail-actions">
           <button
@@ -218,7 +241,14 @@ export function ListingDetailPage() {
               </div>
             )}
             {/* Moving-In Cost Breakdown */}
-            {detailMovingInCost && (
+            {detailLoading && !detailMovingInCost ? (
+              <div className="property-section space-y-3" aria-busy="true">
+                <h2 className="text-[17px] font-semibold text-[#1c2423]">
+                  Moving-In Cost Estimate
+                </h2>
+                <SkeletonTable rows={3} columns={2} showHeader={false} />
+              </div>
+            ) : detailMovingInCost ? (
               <div className="property-section space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[17px] font-semibold text-[#1c2423]">
@@ -274,9 +304,25 @@ export function ListingDetailPage() {
                   <p className="text-[12px] text-[#606866]">{detailMovingInCost.disclaimer}</p>
                 )}
               </div>
-            )}
+            ) : null}
             {/* Reviews & Star Distribution (Phase 6) */}
-            {detailReviews && (
+            {detailReviewsLoading && !detailReviews ? (
+              <div className="property-section space-y-3" aria-busy="true">
+                <h2 className="text-[17px] font-semibold text-[#1c2423]">
+                  Reviews &amp; Ratings
+                </h2>
+                <SkeletonList variant="review" count={2} />
+              </div>
+            ) : detailReviewsError && !detailReviews ? (
+              <div className="property-section">
+                <ErrorState
+                  compact
+                  title="Could not load reviews"
+                  message={detailReviewsError}
+                  onRetry={() => openDetail(item.id)}
+                />
+              </div>
+            ) : detailReviews ? (
               <div className="property-section space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
@@ -368,7 +414,7 @@ export function ListingDetailPage() {
                   </div>
                 )}
               </div>
-            )}
+            ) : null}
           </div>
           {/* Right Column (Desktop lg+): Sticky Pricing, Specs, Owner & Action Bar */}
           <div className="hidden lg:block summary-column">
