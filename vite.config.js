@@ -3,9 +3,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ command, mode, isPreview }) => {
-  const visual = command === 'serve' && !isPreview && mode === 'visual-preview';
-    // Keep the full app available only in the local visual preview.
-  if (!visual) {
+  const isDevServe = command === 'serve' && !isPreview;
+  const visual = isDevServe && mode === 'visual-preview';
+
+  // Keep the full app available in local dev while production builds keep the maintenance gate.
+  if (!isDevServe) {
     return {
       root: 'maintenance',
       publicDir: '../public',
@@ -16,6 +18,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
 
   return {
     define: { __ROOM_PREVIEW__: JSON.stringify(visual) },
+    optimizeDeps: {
+      exclude: ['maplibre-gl'],
+    },
     plugins: [
       react(),
       // Components with direct API imports use local dependencies in the

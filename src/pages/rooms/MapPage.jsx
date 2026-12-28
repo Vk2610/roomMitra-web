@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { formatINR, formatVacancyShort, getListingPhotos } from '../../lib/formatters';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
+import { OsmMapView } from '../../components/maps/OsmMapView';
 import {
   ErrorState,
   RefetchBanner,
@@ -149,39 +150,23 @@ export function MapPage() {
             );
           })}
         </div>
-        {/* Right Interactive Grayscale Map */}
+        {/* Right Interactive OpenStreetMap */}
         <div className="location-map">
-          <div className="location-radius" aria-hidden="true" />
-          <span className="map-caption">{city} · Approximate locations</span>
-          {/* Tappable Price Pins */}
+          <OsmMapView
+            city={city}
+            radiusKm={mapRadius}
+            items={mapItems}
+            selectedId={selected ? selected.id : null}
+            onSelect={setMapSelectedId}
+          />
+          <span className="map-caption z-20 pointer-events-none">
+            {city} · Approximate locations
+          </span>
           {!mapItems.length && (
-            <p className="absolute inset-x-4 top-1/3 text-center text-sm font-semibold">
+            <p className="absolute inset-x-4 top-1/3 z-20 pointer-events-none text-center text-sm font-semibold text-[#1c2423]">
               No rooms within {mapRadius} km
             </p>
           )}
-          {mapItems.map((item) => {
-            const active = selected && selected.id === item.id;
-            const rawX = item.mapPos ? item.mapPos.x : 50;
-            const x = Math.min(86, Math.max(14, rawX));
-            const y = Math.min(58, Math.max(12, (item.mapPos ? item.mapPos.y : 45) * 0.75));
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setMapSelectedId(item.id)}
-                aria-pressed={active}
-                aria-label={`${item.locality}, ${formatINR(item.price)}`}
-                style={{ left: `${x}%`, top: `${y}%` }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg text-[13px] font-bold border shadow transition-transform active:scale-95 ${
-                  active
-                    ? 'bg-brand text-white border-white z-20 scale-110'
-                    : 'bg-white text-[#1c2423] border-gray-400 z-10 hover:border-brand'
-                }`}
-              >
-                {formatINR(item.price)}
-              </button>
-            );
-          })}
           {/* Selected Listing Card */}
           {selected && (
             <button

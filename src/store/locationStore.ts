@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import * as authApi from '../features/auth/api/authApi';
 import type { CityInfo } from '../features/auth/types';
+import { reverseGeocodeCity } from '../lib/geo';
 
 const ACTIVE_CITY_KEY = 'roommitra_active_city';
 
@@ -64,13 +65,23 @@ export const locationStore = {
         return;
       }
       navigator.geolocation.getCurrentPosition(
-        () => {
-          const fallback = state.supportedCities[0]?.name || 'Satara';
-          locationStore.setCity(fallback);
-          resolve(fallback);
+        async (pos) => {
+          try {
+            const detected = await reverseGeocodeCity(
+              pos.coords.latitude,
+              pos.coords.longitude,
+              state.supportedCities
+            );
+            locationStore.setCity(detected);
+            resolve(detected);
+          } catch {
+            const fallback = state.supportedCities[0]?.name || 'Satara';
+            locationStore.setCity(fallback);
+            resolve(fallback);
+          }
         },
         (err) => reject(err),
-        { timeout: 5000 }
+        { enableHighAccuracy: true, timeout: 6000 }
       );
     });
   },

@@ -1,7 +1,8 @@
 import { LocateFixed, MapPin, X } from 'lucide-react';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
 import { ErrorState, SkeletonList } from '../../../components/ui/skeleton';
-import React from 'react';
+import React, { useState } from 'react';
+import { reverseGeocodeCity } from '../../../lib/geo';
 import { useAppState } from '../../../store/AppStateContext';
 
 export function CityPickerModal() {
@@ -17,6 +18,8 @@ export function CityPickerModal() {
     setActiveModal,
     showToast,
   } = useAppState();
+  const [locating, setLocating] = useState(false);
+
   if (activeModal !== 'city') return null;
   const isInitialLoading = Boolean(
     citiesLoading && !citiesHasLoaded && (!supportedCities || supportedCities.length === 0)
@@ -27,17 +30,32 @@ export function CityPickerModal() {
       showToast('Location unavailable — pick a city below');
       return;
     }
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      () => {
-        const fallback = supportedCities?.[0]?.name || 'Satara';
-        setCity(fallback);
-        setActiveModal(null);
-        showToast(`Using location: ${fallback}`);
+      async (pos) => {
+        try {
+          const detected = await reverseGeocodeCity(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            supportedCities
+          );
+          setCity(detected);
+          setActiveModal(null);
+          showToast(`Using location: ${detected}`);
+        } catch {
+          const fallback = supportedCities?.[0]?.name || 'Satara';
+          setCity(fallback);
+          setActiveModal(null);
+          showToast(`Using location: ${fallback}`);
+        } finally {
+          setLocating(false);
+        }
       },
       () => {
+        setLocating(false);
         showToast('Location permission denied — pick a city below');
       },
-      { timeout: 5000 },
+      { enableHighAccuracy: true, timeout: 6000 }
     );
   };
 
@@ -64,10 +82,12 @@ export function CityPickerModal() {
         </div>
         <button
           type="button"
+          disabled={locating}
           onClick={handleUseGpsCity}
-          className="w-full flex items-center gap-2 py-3 text-brand text-left text-[14px] font-semibold text-[#1c2423] hover:border-brand"
+          className="w-full flex items-center gap-2 py-3 text-brand text-left text-[14px] font-semibold text-[#1c2423] hover:border-brand disabled:opacity-60"
         >
-          <LocateFixed size={16} /> Use Current Location
+          <LocateFixed size={16} />{' '}
+          {locating ? 'Detecting current location…' : 'Use Current Location'}
         </button>
         <div className="space-y-2.5" aria-busy={isInitialLoading || undefined}>
           {isInitialLoading ? (

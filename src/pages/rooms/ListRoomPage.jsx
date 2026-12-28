@@ -1,9 +1,10 @@
-import { Camera, Check, FileText, Upload, X } from 'lucide-react';
-import React, { useState } from 'react';
+import { Camera, Check, FileText, MapPin, Upload, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createFreshListWizard, useAppState } from '../../store/AppStateContext';
 import { FILTER_AMENITIES } from '../../lib/constants';
 import * as uploads from '../../lib/uploadClient';
 import { formatINR, formatVacancy } from '../../lib/formatters';
+import { forwardGeocodeLocation, searchOsmPlaces } from '../../lib/geo';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
 import { Skeleton } from '../../components/ui/skeleton';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
@@ -25,7 +26,50 @@ export function ListRoomPage() {
   const [uploadingBill, setUploadingBill] = useState(false);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [localitySuggestions, setLocalitySuggestions] = useState([]);
+  const [showLocalityMenu, setShowLocalityMenu] = useState(false);
+  const [geocodingStep2, setGeocodingStep2] = useState(false);
+  const geocodedLocalityRef = useRef('');
   const w = listWizard;
+
+  useEffect(() => {
+    if (w.step !== 2) {
+      setShowLocalityMenu(false);
+      return;
+    }
+    const clean = (w.locality || '').trim();
+    if (clean.length < 2) {
+      setLocalitySuggestions([]);
+      return;
+    }
+    const cacheKey = `${city}:${clean}`;
+    if (geocodedLocalityRef.current === cacheKey) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchOsmPlaces(clean, {
+          city,
+          limit: 5,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setLocalitySuggestions(results);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setLocalitySuggestions([]);
+        }
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [w.step, w.locality, city]);
   if (w.publishedListingId) {
     return (
       <div className="workspace publish-success">
@@ -117,7 +161,7 @@ export function ListRoomPage() {
       setUploadingPhotos(false);
     }
   };
-  const handleNext = () => {
+  const handleNext = async () => {
     if (!user) {
       showToast('Please sign in to post a room');
       openAuth('signin');
@@ -133,9 +177,29 @@ export function ListRoomPage() {
         return;
       }
     }
-    if (w.step === 2 && w.photos.length === 0) {
-      showToast('Add at least 1 room photo to continue');
-      return;
+    if (w.step === 2) {
+      if (w.photos.length === 0) {
+        showToast('Add at least 1 room photo to continue');
+        return;
+      }
+      const cleanLocality = (w.locality || '').trim();
+      const cacheKey = `${city}:${cleanLocality}`;
+      if (cleanLocality && geocodedLocalityRef.current !== cacheKey) {
+        setGeocodingStep2(true);
+        try {
+          const coords = await forwardGeocodeLocation(cleanLocality, city);
+          geocodedLocalityRef.current = cacheKey;
+          setListWizard((prev) => ({
+            ...prev,
+            approxLat: coords.lat,
+            approxLng: coords.lng,
+            step: 3,
+          }));
+          return;
+        } finally {
+          setGeocodingStep2(false);
+        }
+      }
     }
     if (w.step < 4) {
       setListWizard((prev) => ({ ...prev, step: prev.step + 1 }));
@@ -405,13 +469,69 @@ export function ListRoomPage() {
                 <p className="text-[15px] font-semibold text-[#1c2423] mb-2.5">
                   Locality in {city}
                 </p>
-                <input
-                  type="text"
-                  value={w.locality}
-                  onChange={(e) => setListWizard((prev) => ({ ...prev, locality: e.target.value }))}
-                  placeholder="e.g. Sadar Bazar"
-                  className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none mb-2.5"
-                />
+                <div className="relative mb-2.5">
+                  <input
+                    type="text"
+                    role="combobox"
+                    aria-expanded={showLocalityMenu && localitySuggestions.length > 0}
+                    aria-controls="list-room-locality-listbox"
+                    aria-autocomplete="list"
+                    value={w.locality}
+                    onFocus={() => setShowLocalityMenu(true)}
+                    onBlur={() => {
+                      setTimeout(() => setShowLocalityMenu(false), 120);
+                    }}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setListWizard((prev) => ({ ...prev, locality: nextVal }));
+                      setShowLocalityMenu(true);
+                    }}
+                    placeholder="e.g. Sadar Bazar"
+                    autoComplete="off"
+                    className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none"
+                  />
+                  {showLocalityMenu && localitySuggestions.length > 0 && (
+                    <ul
+                      id="list-room-locality-listbox"
+                      role="listbox"
+                      aria-label={`Localities in ${city}`}
+                      className="absolute left-0 right-0 top-[calc(100%+4px)] z-30 bg-white border border-[#d5dbd8] rounded-lg shadow-md max-h-60 overflow-y-auto py-1"
+                    >
+                      {localitySuggestions.map((item) => (
+                        <li key={`${item.name}-${item.lat}-${item.lng}`} role="presentation">
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={w.locality === item.name}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              geocodedLocalityRef.current = `${city}:${item.name}`;
+                              setListWizard((prev) => ({
+                                ...prev,
+                                locality: item.name,
+                                approxLat: item.lat,
+                                approxLng: item.lng,
+                                exactAddress: prev.exactAddress.trim()
+                                  ? prev.exactAddress
+                                  : `${item.name}, ${city}`,
+                              }));
+                              setShowLocalityMenu(false);
+                            }}
+                            className="w-full px-3.5 py-2.5 text-left hover:bg-[#f3f6f4] flex items-start gap-2.5"
+                          >
+                            <MapPin size={15} className="text-brand mt-0.5 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-[13.5px] font-semibold text-[#1c2423] truncate">
+                                {item.name}
+                              </p>
+                              <p className="text-[12px] text-[#606866] truncate">{item.subtitle}</p>
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 {areasLoading && !areasHasLoaded && popularAreas.length === 0 ? (
                   <div className="flex flex-wrap gap-2" aria-hidden="true">
                     {[96, 112, 84, 102].map((w, idx) => (
@@ -635,6 +755,7 @@ export function ListRoomPage() {
           {w.step < 4 ? (
             <button
               type="button"
+              disabled={geocodingStep2}
               onClick={handleNext}
               className={`flex-1 h-12 rounded-lg text-[15px] font-semibold active:scale-[0.99] transition-all ${
                 w.step === 1 && !canProceedStep1
@@ -642,7 +763,7 @@ export function ListRoomPage() {
                   : 'bg-brand text-white hover:bg-brand-hover'
               }`}
             >
-              Continue
+              {geocodingStep2 ? 'Locating area…' : 'Continue'}
             </button>
           ) : (
             <button

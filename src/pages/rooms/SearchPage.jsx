@@ -1,7 +1,8 @@
 import { ArrowLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as api from '../../features/rooms/api/roomApi';
+import { searchOsmPlaces } from '../../lib/geo';
 import { ErrorState, SkeletonList } from '../../components/ui/skeleton';
 
 export function SearchPage() {
@@ -28,10 +29,43 @@ export function SearchPage() {
 
   const q = (searchDraft || '').trim().toLowerCase();
   const cityMatches = (supportedCities || []).filter((c) => c.name.toLowerCase().includes(q));
+  const [osmCityMatches, setOsmCityMatches] = useState([]);
+
+  useEffect(() => {
+    const clean = (searchDraft || '').trim();
+    if (clean.length < 2 || cityMatches.length > 0) {
+      setOsmCityMatches([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchOsmPlaces(clean, {
+          citiesOnly: true,
+          limit: 5,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setOsmCityMatches(results);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setOsmCityMatches([]);
+        }
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchDraft, cityMatches.length]);
+
   const isAreaListLoading = q
     ? Boolean(citiesLoading && !citiesHasLoaded && cityMatches.length === 0)
     : Boolean(areasLoading && !areasHasLoaded && popularAreas.length === 0);
-  const displayItems = q ? cityMatches : popularAreas;
+  const displayItems = q ? (cityMatches.length > 0 ? cityMatches : osmCityMatches) : popularAreas;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -161,14 +195,14 @@ export function SearchPage() {
                 {q ? `No supported cities match "${searchDraft.trim()}".` : `No popular areas listed for ${city} yet.`}
               </p>
             ) : (
-              displayItems.map((item) => {
+              displayItems.map((item, idx) => {
                 const isCityMatch = Boolean(q);
                 const title = item.name;
                 const badge = isCityMatch ? (item.isActive ? 'Active' : '') : item.activeListingCount;
-                const subtitle = isCityMatch ? item.note : item.subtitle;
+                const subtitle = isCityMatch ? (item.note ?? item.subtitle) : item.subtitle;
                 return (
                   <button
-                    key={title}
+                    key={`${title}-${idx}`}
                     type="button"
                     onClick={() => executeSearch(isCityMatch ? title : city)}
                     className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
