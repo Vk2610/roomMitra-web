@@ -1,5 +1,6 @@
 import { ArrowLeft, Bell, CalendarDays, Check, CheckCheck, Send } from 'lucide-react';
 import React, { useState } from 'react';
+import { CallContactButton } from '../../components/ui/CallContactButton';
 import { useAppState } from '../../store/AppStateContext';
 import {
   ErrorState,
@@ -264,6 +265,18 @@ export function InboxPage() {
                           <p className="text-[14px] font-semibold text-[#1c2423] flex items-center gap-1.5 pt-0.5">
                             <CalendarDays size={15} /> {vc.date} · {vc.time}
                           </p>
+                          {['CONFIRMED', 'ACCEPTED', 'COMPLETED'].includes(vc.apiStatus) ? (
+                            <CallContactButton
+                              phone={vc.contactPhone}
+                              roleLabel={vc.role === 'incoming' ? 'Call Visitor' : 'Call Owner'}
+                              compact
+                              className="pt-1"
+                            />
+                          ) : isActiveVisit ? (
+                            <p className="text-[12px] text-[#606866]">
+                              Phone number unlocks once your visit booking is confirmed.
+                            </p>
+                          ) : null}
                           {vc.outcome && vc.outcome !== 'PENDING' && (
                             <p className="text-[12px] font-semibold text-gray-700">
                               Outcome: {vc.outcome === 'JOINED' ? 'Joined' : 'Did not join'}

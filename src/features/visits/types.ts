@@ -21,6 +21,7 @@ export interface VisitRequest {
   visitTimeSlot: string;
   status: VisitStatus;
   outcome: VisitOutcome;
+  contactPhone?: string | null;
   createdAt: string;
   updatedAt: string;
 }

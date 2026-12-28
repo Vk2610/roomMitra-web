@@ -1,5 +1,6 @@
 import { BadgeCheck, ChevronRight, LogOut, Minus, Plus, UserRound } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { CallContactButton } from '../../components/ui/CallContactButton';
 import { useAppState } from '../../store/AppStateContext';
 import * as authApi from '../../features/auth/api/authApi';
 import * as roomApi from '../../features/rooms/api/roomApi';
@@ -107,8 +108,16 @@ export function ProfilePage() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await authApi.requestPhoneOtp(user.phone || undefined).catch(() => {});
-                          openAuth('verify-phone');
+                          try {
+                            await authApi.requestPhoneOtp(user.phone || undefined);
+                            openAuth('verify-phone');
+                          } catch (err) {
+                            showToast(
+                              err instanceof Error
+                                ? err.message
+                                : 'Phone verification is temporarily unavailable right now.'
+                            );
+                          }
                         }}
                         className="px-2.5 py-0.5 rounded-lg bg-brand text-white text-[12px] font-semibold"
                       >
@@ -233,6 +242,18 @@ export function ProfilePage() {
                       <p className="text-[13px] text-[#606866]">
                         {v.locality} · {v.date}, {v.time}
                       </p>
+                      {['CONFIRMED', 'ACCEPTED', 'COMPLETED'].includes(v.apiStatus) ? (
+                        <CallContactButton
+                          phone={v.contactPhone}
+                          roleLabel={isLister ? 'Call Visitor' : 'Call Owner'}
+                          compact
+                          className="pt-1"
+                        />
+                      ) : isActive ? (
+                        <p className="text-[12px] text-[#606866]">
+                          Phone number unlocks once your visit booking is confirmed.
+                        </p>
+                      ) : null}
                       {isLister && v.apiStatus === 'PENDING' && (
                         <div className="flex items-center gap-2 pt-1">
                           <button

@@ -24,6 +24,13 @@ export interface SearchOsmPlacesOptions {
   signal?: AbortSignal;
 }
 
+export interface ReverseGeocodeResult {
+  city: string;
+  locality: string;
+}
+
+const GEO_API_BASE = (import.meta.env.VITE_GEO_API_BASE || '').trim().replace(/\/+$/, '');
+
 // [lng, lat] center lookup for major Indian cities (MapLibre convention)
 export const CITY_CENTERS: Record<string, [number, number]> = {
   satara: [74.0183, 17.6805],
@@ -138,53 +145,6 @@ function matchSupportedCity(
   return cleanCandidates[0] || null;
 }
 
-export async function reverseGeocodeCity(
-  lat: number,
-  lng: number,
-  supportedCities: SupportedCityRef[] = []
-): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
-
-  try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-      lat
-    )}&lon=${encodeURIComponent(lng)}&zoom=10&addressdetails=1`;
-
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as {
-        address?: {
-          city?: string;
-          town?: string;
-          municipality?: string;
-          state_district?: string;
-          county?: string;
-          village?: string;
-        };
-      };
-      const addr = data?.address;
-      if (addr) {
-        const matched = matchSupportedCity(
-          [addr.city, addr.town, addr.municipality, addr.state_district, addr.county, addr.village],
-          supportedCities
-        );
-        if (matched) return matched;
-      }
-    }
-  } catch {
-    // Fallback below when offline or timed out
-  } finally {
-    clearTimeout(timer);
-  }
-
-  return nearestKnownCity(lat, lng, supportedCities);
-}
-
 interface PhotonFeature {
   geometry?: { coordinates?: [number, number] };
   properties?: {
@@ -195,26 +155,10 @@ interface PhotonFeature {
     county?: string;
     state?: string;
     locality?: string;
+    suburb?: string;
     street?: string;
     osm_value?: string;
     type?: string;
-  };
-}
-
-interface NominatimItem {
-  lat?: string;
-  lon?: string;
-  name?: string;
-  display_name?: string;
-  address?: {
-    suburb?: string;
-    neighbourhood?: string;
-    road?: string;
-    city?: string;
-    town?: string;
-    village?: string;
-    state_district?: string;
-    state?: string;
   };
 }
 
@@ -240,18 +184,127 @@ function linkSignals(externalSignal?: AbortSignal, timeoutMs = 4000) {
   };
 }
 
+/**
+ * Reverse geocodes coordinates using backend geo proxy if configured,
+ * otherwise Komoot Photon + local Haversine city fallback (never calls public nominatim.openstreetmap.org).
+ */
+export async function reverseGeocodeLocation(
+  lat: number,
+  lng: number,
+  fallbackCity = 'Satara',
+  supportedCities: SupportedCityRef[] = []
+): Promise<ReverseGeocodeResult> {
+  if (GEO_API_BASE) {
+    const timing = linkSignals(undefined, 4000);
+    try {
+      const res = await fetch(
+        `${GEO_API_BASE}/reverse?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+        { signal: timing.signal, headers: { Accept: 'application/json' } }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { city?: string; locality?: string };
+        const matched = data.city
+          ? matchSupportedCity([data.city], supportedCities) || data.city
+          : nearestKnownCity(lat, lng, supportedCities);
+        return {
+          city: matched || fallbackCity,
+          locality: (data.locality || '').trim(),
+        };
+      }
+    } catch {
+      // Fallback to Photon
+    } finally {
+      timing.cleanup();
+    }
+  }
+
+  const timing = linkSignals(undefined, 4500);
+  try {
+    const res = await fetch(
+      `https://photon.komoot.io/reverse?lon=${encodeURIComponent(lng)}&lat=${encodeURIComponent(
+        lat
+      )}&lang=en`,
+      { signal: timing.signal, headers: { Accept: 'application/json' } }
+    );
+    if (res.ok) {
+      const json = (await res.json()) as { features?: PhotonFeature[] };
+      const props = json?.features?.[0]?.properties;
+      if (props) {
+        const matchedCity =
+          matchSupportedCity(
+            [props.city, props.town, props.district, props.county, props.name],
+            supportedCities
+          ) || fallbackCity;
+        const locality = (props.locality || props.suburb || props.name || props.street || '').trim();
+        return {
+          city: matchedCity,
+          locality: locality && locality.toLowerCase() !== matchedCity.toLowerCase() ? locality : '',
+        };
+      }
+    }
+  } catch {
+    // Fallback below when offline or timed out
+  } finally {
+    timing.cleanup();
+  }
+
+  return {
+    city: nearestKnownCity(lat, lng, supportedCities) || fallbackCity,
+    locality: '',
+  };
+}
+
+export async function reverseGeocodeCity(
+  lat: number,
+  lng: number,
+  supportedCities: SupportedCityRef[] = []
+): Promise<string> {
+  const result = await reverseGeocodeLocation(lat, lng, supportedCities[0]?.name || 'Satara', supportedCities);
+  return result.city;
+}
+
+/**
+ * Autocomplete via backend geo proxy (if configured) or Komoot Photon
+ * (bounded to India; never calls public nominatim.openstreetmap.org).
+ */
 export async function searchOsmPlaces(
   query: string,
   options: SearchOsmPlacesOptions = {}
 ): Promise<OsmPlaceSuggestion[]> {
   const clean = query.trim();
-  if (clean.length < 2) return [];
+  if (clean.length < 3) return [];
 
   const limit = options.limit ?? 5;
   const citiesOnly = Boolean(options.citiesOnly);
   const queryText = options.city && !citiesOnly ? `${clean}, ${options.city}` : clean;
 
-  // 1. Primary fast typeahead via Photon (OpenStreetMap-backed)
+  if (GEO_API_BASE) {
+    const proxyTiming = linkSignals(options.signal, 3500);
+    try {
+      const params = new URLSearchParams({
+        q: queryText,
+        limit: String(limit),
+        ...(citiesOnly ? { citiesOnly: 'true' } : {}),
+      });
+      const res = await fetch(`${GEO_API_BASE}/autocomplete?${params.toString()}`, {
+        signal: proxyTiming.signal,
+        headers: { Accept: 'application/json' },
+      });
+      if (res.ok) {
+        const items = (await res.json()) as OsmPlaceSuggestion[];
+        if (Array.isArray(items)) {
+          return items
+            .filter((item) => isWithinIndiaBounds(Number(item.lat), Number(item.lng)))
+            .slice(0, limit);
+        }
+      }
+    } catch {
+      if (options.signal?.aborted) return [];
+    } finally {
+      proxyTiming.cleanup();
+    }
+  }
+
   const photonTiming = linkSignals(options.signal, 3500);
   try {
     const params = new URLSearchParams({
@@ -272,120 +325,43 @@ export async function searchOsmPlaces(
       headers: { Accept: 'application/json' },
     });
 
-    if (res.ok) {
-      const json = (await res.json()) as { features?: PhotonFeature[] };
-      const features = Array.isArray(json?.features) ? json.features : [];
-      const seen = new Set<string>();
-      const out: OsmPlaceSuggestion[] = [];
-
-      for (const f of features) {
-        const coords = f.geometry?.coordinates;
-        if (!coords || coords.length < 2) continue;
-        const lng = Number(coords[0]);
-        const lat = Number(coords[1]);
-        if (!isWithinIndiaBounds(lat, lng)) continue;
-
-        const p = f.properties || {};
-        if (citiesOnly) {
-          const val = (p.osm_value || p.type || '').toLowerCase();
-          const isCityLike = ['city', 'town', 'administrative', 'district', 'county'].includes(val);
-          if (!isCityLike && !p.city && !p.town) continue;
-        }
-
-        const primaryName = citiesOnly
-          ? cleanCityLabel(p.city || p.town || p.name || '')
-          : (p.name || p.locality || p.street || p.city || p.town || '').trim();
-        if (!primaryName) continue;
-
-        const dedupeKey = primaryName.toLowerCase();
-        if (seen.has(dedupeKey)) continue;
-        seen.add(dedupeKey);
-
-        const cityName = cleanCityLabel(p.city || p.town || options.city || '');
-        const subtitleParts = citiesOnly
-          ? [p.state, 'India'].filter(Boolean)
-          : [p.locality, cityName !== primaryName ? cityName : '', p.state].filter(Boolean);
-
-        out.push({
-          name: primaryName,
-          subtitle: subtitleParts.join(', ') || 'India',
-          lat,
-          lng,
-          city: cityName || primaryName,
-        });
-
-        if (out.length >= limit) break;
-      }
-
-      if (out.length > 0) return out;
-    }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError' && options.signal?.aborted) {
-      return [];
-    }
-  } finally {
-    photonTiming.cleanup();
-  }
-
-  if (options.signal?.aborted) return [];
-
-  // 2. Fallback: Nominatim /search restricted to India
-  const nomTiming = linkSignals(options.signal, 4000);
-  try {
-    const params = new URLSearchParams({
-      q: queryText,
-      format: 'jsonv2',
-      countrycodes: 'in',
-      addressdetails: '1',
-      limit: String(limit),
-    });
-    if (citiesOnly) {
-      params.set('featuretype', 'city');
-    }
-
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-      signal: nomTiming.signal,
-      headers: { Accept: 'application/json' },
-    });
-
     if (!res.ok) return [];
-    const rows = (await res.json()) as NominatimItem[];
-    if (!Array.isArray(rows)) return [];
-
+    const json = (await res.json()) as { features?: PhotonFeature[] };
+    const features = Array.isArray(json?.features) ? json.features : [];
     const seen = new Set<string>();
     const out: OsmPlaceSuggestion[] = [];
 
-    for (const row of rows) {
-      const lat = Number(row.lat);
-      const lng = Number(row.lon);
+    for (const f of features) {
+      const coords = f.geometry?.coordinates;
+      if (!coords || coords.length < 2) continue;
+      const lng = Number(coords[0]);
+      const lat = Number(coords[1]);
       if (!isWithinIndiaBounds(lat, lng)) continue;
 
-      const addr = row.address || {};
+      const p = f.properties || {};
+      if (citiesOnly) {
+        const val = (p.osm_value || p.type || '').toLowerCase();
+        const isCityLike = ['city', 'town', 'administrative', 'district', 'county'].includes(val);
+        if (!isCityLike && !p.city && !p.town) continue;
+      }
+
       const primaryName = citiesOnly
-        ? cleanCityLabel(addr.city || addr.town || addr.state_district || row.name || '')
-        : (
-            row.name ||
-            addr.suburb ||
-            addr.neighbourhood ||
-            addr.road ||
-            addr.city ||
-            addr.town ||
-            ''
-          ).trim();
+        ? cleanCityLabel(p.city || p.town || p.name || '')
+        : (p.name || p.locality || p.suburb || p.street || p.city || p.town || '').trim();
       if (!primaryName) continue;
 
       const dedupeKey = primaryName.toLowerCase();
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
-      const cityName = cleanCityLabel(addr.city || addr.town || options.city || '');
+      const cityName = cleanCityLabel(p.city || p.town || options.city || '');
       const subtitleParts = citiesOnly
-        ? [addr.state, 'India'].filter(Boolean)
-        : [cityName !== primaryName ? cityName : '', addr.state].filter(Boolean);
+        ? [p.state, 'India'].filter(Boolean)
+        : [p.locality || p.suburb, cityName !== primaryName ? cityName : '', p.state].filter(Boolean);
 
       out.push({
         name: primaryName,
-        subtitle: subtitleParts.join(', ') || row.display_name || 'India',
+        subtitle: subtitleParts.join(', ') || 'India',
         lat,
         lng,
         city: cityName || primaryName,
@@ -398,7 +374,7 @@ export async function searchOsmPlaces(
   } catch {
     return [];
   } finally {
-    nomTiming.cleanup();
+    photonTiming.cleanup();
   }
 }
 
@@ -408,7 +384,7 @@ export async function forwardGeocodeLocation(
 ): Promise<GeoPoint> {
   const [fallbackLng, fallbackLat] = getCityCenter(fallbackCity);
   const clean = query.trim();
-  if (clean.length < 2) {
+  if (clean.length < 3) {
     return { lat: fallbackLat, lng: fallbackLng };
   }
 

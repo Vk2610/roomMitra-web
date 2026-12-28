@@ -16,7 +16,7 @@ export type ListingStatus = 'AVAILABLE' | 'BOOKED_UNAVAILABLE' | 'SUSPENDED' | '
 export type RoomSortBy = 'RELEVANCE' | 'NEWEST' | 'PRICE_ASC' | 'PRICE_DESC' | 'TOP_RATED';
 
 export interface OwnerSummary {
-  id: string;
+  id: string | null;
   name: string;
   responseTimeLabel?: string | null;
   phoneVerified: boolean;

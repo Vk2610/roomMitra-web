@@ -77,7 +77,7 @@ export function EditProfileModal() {
           <label className="cursor-pointer px-4 py-2 rounded-lg bg-[#f1f4f3] border border-[#c6cfcb] text-[13px] font-semibold text-[#1c2423] hover:border-brand">
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png"
               onChange={handlePhotoUpload}
               className="hidden"
             />

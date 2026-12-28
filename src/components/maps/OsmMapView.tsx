@@ -21,6 +21,44 @@ export interface OsmMapViewProps {
   onSelect: (id: string) => void;
 }
 
+export interface OsmPinPickerProps {
+  lat: number;
+  lng: number;
+  city: string;
+  onPinDragEnd: (coords: { lat: number; lng: number }) => void;
+}
+
+const INDIA_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [67.5, 5.5],
+  [98.0, 38.0],
+];
+
+function getMapStyle(): string | maplibregl.StyleSpecification {
+  const customStyle = (import.meta.env.VITE_MAP_STYLE_URL || '').trim();
+  if (customStyle) return customStyle;
+
+  return {
+    version: 8,
+    sources: {
+      osm: {
+        type: 'raster',
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        tileSize: 256,
+        attribution: '© OpenStreetMap contributors',
+      },
+    },
+    layers: [
+      {
+        id: 'osm-tiles',
+        type: 'raster',
+        source: 'osm',
+        minzoom: 0,
+        maxzoom: 19,
+      },
+    ],
+  };
+}
+
 function createCircleGeoJson(center: [number, number], radiusKm: number, steps = 64) {
   const [centerLng, centerLat] = center;
   const safeRadius = Math.max(0.2, Number(radiusKm) || 3);
@@ -81,7 +119,6 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     [items]
   );
 
-  // Initialize MapLibre instance with OpenStreetMap raster tiles once
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -89,28 +126,12 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     const initialCenter = getCityCenter(initialCityRef.current);
     const map = new maplibregl.Map({
       container,
-      style: {
-        version: 8,
-        sources: {
-          osm: {
-            type: 'raster',
-            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-            tileSize: 256,
-            attribution: '© OpenStreetMap contributors',
-          },
-        },
-        layers: [
-          {
-            id: 'osm-tiles',
-            type: 'raster',
-            source: 'osm',
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
+      style: getMapStyle(),
       center: initialCenter,
       zoom: zoomForRadius(initialRadiusRef.current),
+      minZoom: 5,
+      maxZoom: 18,
+      maxBounds: INDIA_MAX_BOUNDS,
       attributionControl: { compact: true },
     });
 
@@ -185,7 +206,6 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     };
   }, []);
 
-  // Update GeoJSON radius circle when city or radius changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
@@ -195,7 +215,6 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     }
   }, [city, radiusKm]);
 
-  // Keep radius circle synced once map finishes loading if props changed before load
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -211,7 +230,6 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     };
   }, [city, radiusKm]);
 
-  // Rebuild price markers when geoItems change
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -222,7 +240,10 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
       el.type = 'button';
       el.className = 'osm-price-pin';
       el.textContent = formatINR(item.price);
-      el.setAttribute('aria-label', `${item.locality || item.title || 'Stay'}, ${formatINR(item.price)}`);
+      el.setAttribute(
+        'aria-label',
+        `${item.locality || item.title || 'Stay'}, ${formatINR(item.price)}`
+      );
       el.setAttribute('aria-pressed', 'false');
       el.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -237,7 +258,6 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     });
   }, [geoItems]);
 
-  // Sync active pin style and pan into view if selected pin is off-screen
   useEffect(() => {
     markersRef.current.forEach(({ id, el }) => {
       const isActive = id === selectedId;
@@ -257,7 +277,6 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
     }
   }, [geoItems, selectedId]);
 
-  // Fit bounds or ease to city center when items, city, or radius change
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -288,4 +307,84 @@ export function OsmMapView({ city, radiusKm, items, selectedId, onSelect }: OsmM
   }, [city, radiusKm, geoItems]);
 
   return <div ref={containerRef} className="osm-map-canvas" />;
+}
+
+export function OsmPinPicker({ lat, lng, city, onPinDragEnd }: OsmPinPickerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const onDragEndRef = useRef(onPinDragEnd);
+  onDragEndRef.current = onPinDragEnd;
+
+  const fallbackCenter = getCityCenter(city);
+  const safeLng = Number.isFinite(lng) ? lng : fallbackCenter[0];
+  const safeLat = Number.isFinite(lat) ? lat : fallbackCenter[1];
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const map = new maplibregl.Map({
+      container,
+      style: getMapStyle(),
+      center: [safeLng, safeLat],
+      zoom: 14,
+      minZoom: 5,
+      maxZoom: 18,
+      maxBounds: INDIA_MAX_BOUNDS,
+      attributionControl: { compact: true },
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+    const marker = new maplibregl.Marker({
+      color: '#0f513c',
+      draggable: true,
+    })
+      .setLngLat([safeLng, safeLat])
+      .addTo(map);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLngLat();
+      onDragEndRef.current({ lat: pos.lat, lng: pos.lng });
+    });
+
+    map.on('click', (e) => {
+      marker.setLngLat([e.lngLat.lng, e.lngLat.lat]);
+      onDragEndRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+    });
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.resize();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
+    mapRef.current = map;
+    markerRef.current = marker;
+
+    return () => {
+      resizeObserver?.disconnect();
+      marker.remove();
+      map.remove();
+      markerRef.current = null;
+      mapRef.current = null;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    if (!map || !marker) return;
+    marker.setLngLat([safeLng, safeLat]);
+    map.easeTo({ center: [safeLng, safeLat], duration: 350 });
+  }, [safeLat, safeLng]);
+
+  return (
+    <div className="relative w-full h-[210px] rounded-lg overflow-hidden border border-[#c6cfcb] bg-[#eef2f0]">
+      <div ref={containerRef} className="osm-map-canvas" />
+    </div>
+  );
 }

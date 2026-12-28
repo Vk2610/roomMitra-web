@@ -307,7 +307,7 @@ export interface UiRoomListing {
   approxLat: number;
   approxLng: number;
   owner: {
-    id: string;
+    id: string | null;
     name: string;
     responseTime: string;
     verified: boolean;
@@ -380,7 +380,7 @@ export function mapRoomToUi(
     approxLat: lat,
     approxLng: lng,
     owner: {
-      id: r.owner?.id || '',
+      id: r.owner?.id ?? null,
       name: r.owner?.name || 'RoomMitra Host',
       responseTime: r.owner?.responseTimeLabel || '~15 mins',
       verified: Boolean(r.owner?.phoneVerified),
@@ -522,6 +522,7 @@ export interface UiVisitRequest {
   status: string;
   apiStatus: VisitRequest['status'];
   outcome: VisitRequest['outcome'];
+  contactPhone?: string | null;
 }
 
 export function formatVisitStatusUi(status: VisitRequest['status']): string {
@@ -556,6 +557,7 @@ export function mapVisitToUi(v: VisitRequest): UiVisitRequest {
     status: formatVisitStatusUi(v.status),
     apiStatus: v.status,
     outcome: v.outcome,
+    contactPhone: v.contactPhone,
   };
 }
 
@@ -581,6 +583,7 @@ export interface UiChatMessage {
     status: string;
     apiStatus: VisitRequest['status'];
     outcome: VisitRequest['outcome'];
+    contactPhone?: string | null;
   };
 }
 
@@ -612,6 +615,7 @@ export function mapMessageToUi(m: Message, currentUserId?: string | null): UiCha
           status: formatVisitStatusUi(vc.status),
           apiStatus: vc.status,
           outcome: vc.outcome,
+          contactPhone: vc.contactPhone,
         }
       : undefined,
   };

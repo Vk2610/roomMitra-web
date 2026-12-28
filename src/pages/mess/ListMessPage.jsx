@@ -291,7 +291,7 @@ export function ListMessPage() {
               <label className="block w-full p-4 rounded-lg border-2 border-dashed border-gray-400 bg-white text-center cursor-pointer hover:border-brand">
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png"
                   multiple
                   disabled={uploadingPhotos || mw.photos.length >= 4}
                   onChange={handleMealPhotos}

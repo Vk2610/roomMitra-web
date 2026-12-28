@@ -1,6 +1,6 @@
 import { TriangleAlert, X } from 'lucide-react';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import { generateUuid } from '../../../lib/tokenStorage';
 function getUpcomingDateOptions() {
@@ -30,11 +30,21 @@ export function ScheduleVisitModal() {
     listings,
     confirmBookVisit,
   } = useAppState();
-  if (activeModal !== 'visit') return null;
+  const idempotencyKeyRef = useRef(generateUuid());
   const item = listings.find((x) => x.id === detailId) || listings[0];
+  const selectedIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(visitDate)
+    ? visitDate
+    : getUpcomingDateOptions()[1].iso;
+
+  useEffect(() => {
+    if (activeModal === 'visit') {
+      idempotencyKeyRef.current = generateUuid();
+    }
+  }, [activeModal, item?.id, selectedIsoDate, visitTime]);
+
+  if (activeModal !== 'visit') return null;
   if (!item) return null;
   const dateOptions = getUpcomingDateOptions();
-  const selectedIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(visitDate) ? visitDate : dateOptions[1].iso;
   return (
     <ModalFrame
       label="Schedule Visit"
@@ -115,7 +125,7 @@ export function ScheduleVisitModal() {
               listingId: item.id,
               date: selectedIsoDate,
               time: visitTime,
-              idempotencyKey: generateUuid(),
+              idempotencyKey: idempotencyKeyRef.current,
             })
           }
           className="w-full h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.98]"

@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Clock, Star, X } from 'lucide-react';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import * as messApi from '../api/messApi';
 import * as reviewApi from '../../reviews/api/reviewReportApi';
@@ -25,6 +25,11 @@ export function MessDetailModal() {
   const [messReviewsData, setMessReviewsData] = useState(null);
   const [messReviewsLoading, setMessReviewsLoading] = useState(false);
   const [messReviewsError, setMessReviewsError] = useState(null);
+  const enquiryKeyRef = useRef(generateUuid());
+
+  useEffect(() => {
+    enquiryKeyRef.current = generateUuid();
+  }, [messDetailModal?.messId, messEnquiryType, messEnquiryMsg]);
   const loadMessReviews = React.useCallback((messId) => {
     if (!messId) {
       setMessReviewsData(null);
@@ -67,8 +72,9 @@ export function MessDetailModal() {
         messId: mess.id,
         enquiryType: messEnquiryType,
         message: messEnquiryMsg.trim() || null,
-        idempotencyKey: generateUuid(),
+        idempotencyKey: enquiryKeyRef.current,
       });
+      enquiryKeyRef.current = generateUuid();
       setMessEnquiryMsg('');
       setMessDetailModal(null);
       showToast(`Enquiry sent to ${mess.name}!`);

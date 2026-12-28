@@ -3,7 +3,7 @@ import type { VisitAction, VisitBookingPayload, VisitRequest } from '../types';
 
 export const VISIT_FIELDS = `
   id listingId propertyTitle locality visitorUserId visitorName listerUserId
-  visitDate visitTimeSlot status outcome createdAt updatedAt
+  visitDate visitTimeSlot status outcome contactPhone createdAt updatedAt
 `;
 
 export async function fetchMyScheduledVisits(): Promise<VisitRequest[]> {

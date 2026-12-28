@@ -1,5 +1,6 @@
 import { ArrowLeft, BadgeCheck, Camera, Check, Heart, MapPin, Star } from 'lucide-react';
 import { AmenityIcon } from '../../components/ui/AmenityIcon';
+import { CallContactButton } from '../../components/ui/CallContactButton';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { formatINR, formatVacancy, getListingPhotos } from '../../lib/formatters';
@@ -550,13 +551,35 @@ function SummaryCard({
         <div className="w-12 h-12 rounded-lg bg-gray-200 border border-[#c6cfcb] flex items-center justify-center font-bold text-[#1c2423] text-[16px] shrink-0">
           {(item.owner.name || 'R')[0]}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <p className="text-[15px] font-semibold text-[#1c2423] truncate inline-flex items-center gap-1.5">
             {item.owner.name} {item.owner.verified && <BadgeCheck size={16} />}
           </p>
-          <p className="text-[13px] text-[#606866]">
-            {item.owner.contactPhone ? item.owner.contactPhone : `Direct · ${item.ownerBadge}`}
-          </p>
+          {isOwnListing ? (
+            <p className="text-[13px] text-[#606866]">
+              {item.owner.contactPhone
+                ? `${item.owner.contactPhone} · Your listing`
+                : `Your listing · ${item.ownerBadge}`}
+            </p>
+          ) : !user ? (
+            <button
+              type="button"
+              onClick={() => openAuth('signin')}
+              className="block text-left text-[12.5px] font-semibold text-[#525c59] underline hover:text-[#1c2423]"
+            >
+              Log in and schedule a visit to unlock contact details.
+            </button>
+          ) : item.owner.contactPhone ? (
+            <CallContactButton
+              phone={item.owner.contactPhone}
+              roleLabel={item.postedByRole === 'TENANT' ? 'Call Tenant' : 'Call Owner'}
+              compact
+            />
+          ) : (
+            <p className="text-[12.5px] text-[#606866]">
+              Phone number unlocks once your visit booking is confirmed.
+            </p>
+          )}
         </div>
       </div>
       {(!hideButtonsOnMobileSticky || isOwnListing) && (

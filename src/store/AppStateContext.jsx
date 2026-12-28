@@ -803,6 +803,20 @@ export function AppStateProvider({ children }) {
 
         if (uiMsg.visitCard) {
           api.fetchMyScheduledVisits().then((v) => setScheduledVisits(v.map(mapVisitToUi))).catch(() => {});
+          if (['ACCEPTED', 'CONFIRMED', 'CANCELLED', 'COMPLETED'].includes(uiMsg.visitCard.apiStatus)) {
+            const openId = detailIdRef.current;
+            const visitListingId = rawMsg.visitCard?.listingId;
+            if (openId && (!visitListingId || openId === visitListingId)) {
+              api
+                .fetchRoomDetail(openId)
+                .then((res) => {
+                  const uiRoom = mapRoomToUi(res.listing, 'detail');
+                  setDetailData(uiRoom);
+                  setDetailMovingInCost(res.movingInCost);
+                })
+                .catch(() => {});
+            }
+          }
           if (uiMsg.visitCard.apiStatus === 'COMPLETED') {
             refreshHomeFeed(cityRef.current, 'All');
             api.fetchMyListings().then((l) => setMyListings(l.map((r) => mapRoomToUi(r, 'card')))).catch(() => {});
@@ -1371,8 +1385,17 @@ export function AppStateProvider({ children }) {
     async (visitId, action) => {
       try {
         const apiAction = action === 'accept' || action === 'ACCEPT' ? 'ACCEPT' : 'RESCHEDULE';
-        await runWithLoader(() => api.respondToVisit(visitId, apiAction), 400);
+        const updatedVisit = await runWithLoader(() => api.respondToVisit(visitId, apiAction), 400);
         await refreshAuthenticatedData();
+        if (detailIdRef.current && (!updatedVisit?.listingId || detailIdRef.current === updatedVisit.listingId)) {
+          api
+            .fetchRoomDetail(detailIdRef.current)
+            .then((res) => {
+              setDetailData(mapRoomToUi(res.listing, 'detail'));
+              setDetailMovingInCost(res.movingInCost);
+            })
+            .catch(() => {});
+        }
         if (activeChatIdRef.current) {
           const msgs = await api.fetchConversationMessages(activeChatIdRef.current, 50);
           const mapped = msgs.map((m) => mapMessageToUi(m, userRef.current?.id));
@@ -1391,8 +1414,17 @@ export function AppStateProvider({ children }) {
   const cancelVisitAction = useCallback(
     async (visitId) => {
       try {
-        await runWithLoader(() => api.cancelVisit(visitId), 400);
+        const cancelledVisit = await runWithLoader(() => api.cancelVisit(visitId), 400);
         await refreshAuthenticatedData();
+        if (detailIdRef.current && (!cancelledVisit?.listingId || detailIdRef.current === cancelledVisit.listingId)) {
+          api
+            .fetchRoomDetail(detailIdRef.current)
+            .then((res) => {
+              setDetailData(mapRoomToUi(res.listing, 'detail'));
+              setDetailMovingInCost(res.movingInCost);
+            })
+            .catch(() => {});
+        }
         showToast('Visit cancelled');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not cancel visit');

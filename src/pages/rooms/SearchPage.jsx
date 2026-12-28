@@ -33,7 +33,7 @@ export function SearchPage() {
 
   useEffect(() => {
     const clean = (searchDraft || '').trim();
-    if (clean.length < 2 || cityMatches.length > 0) {
+    if (clean.length < 3) {
       setOsmCityMatches([]);
       return;
     }
@@ -54,18 +54,23 @@ export function SearchPage() {
           setOsmCityMatches([]);
         }
       }
-    }, 180);
+    }, 380);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchDraft, cityMatches.length]);
+  }, [searchDraft]);
 
   const isAreaListLoading = q
     ? Boolean(citiesLoading && !citiesHasLoaded && cityMatches.length === 0)
     : Boolean(areasLoading && !areasHasLoaded && popularAreas.length === 0);
-  const displayItems = q ? (cityMatches.length > 0 ? cityMatches : osmCityMatches) : popularAreas;
+  const supportedNamesLower = new Set(cityMatches.map((c) => c.name.trim().toLowerCase()));
+  const hybridCityMatches = [
+    ...cityMatches,
+    ...osmCityMatches.filter((m) => !supportedNamesLower.has(m.name.trim().toLowerCase())),
+  ];
+  const displayItems = q ? hybridCityMatches : popularAreas;
 
   const handleSubmit = (e) => {
     e.preventDefault();

@@ -26,8 +26,8 @@ export interface ElectricityBillUploadResponse {
 }
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const BILL_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png']);
+const BILL_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 
 function validateFiles(
   files: File[],
@@ -108,28 +108,28 @@ async function postMultipart<T>(endpointPath: string, formData: FormData): Promi
 }
 
 export async function uploadRoomPhotos(files: File[]): Promise<BatchPhotoUploadResponse> {
-  validateFiles(files, IMAGE_MIME_TYPES, 1, 4, 'JPEG, PNG, or WebP room photos');
+  validateFiles(files, IMAGE_MIME_TYPES, 1, 4, 'JPEG or PNG room photos');
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file, file.name));
   return postMultipart<BatchPhotoUploadResponse>('/api/uploads/room-photos', formData);
 }
 
 export async function uploadMessPhotos(files: File[]): Promise<BatchPhotoUploadResponse> {
-  validateFiles(files, IMAGE_MIME_TYPES, 1, 4, 'JPEG, PNG, or WebP meal photos');
+  validateFiles(files, IMAGE_MIME_TYPES, 1, 4, 'JPEG or PNG meal photos');
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file, file.name));
   return postMultipart<BatchPhotoUploadResponse>('/api/uploads/mess-photos', formData);
 }
 
 export async function uploadProfilePhoto(file: File): Promise<MediaUploadResponse> {
-  validateFiles([file], IMAGE_MIME_TYPES, 1, 1, 'JPEG, PNG, or WebP profile photo');
+  validateFiles([file], IMAGE_MIME_TYPES, 1, 1, 'JPEG or PNG profile photo');
   const formData = new FormData();
   formData.append('file', file, file.name);
   return postMultipart<MediaUploadResponse>('/api/uploads/profile-photo', formData);
 }
 
 export async function uploadElectricityBill(file: File): Promise<ElectricityBillUploadResponse> {
-  validateFiles([file], BILL_MIME_TYPES, 1, 1, 'PDF, JPEG, PNG, or WebP electricity bill');
+  validateFiles([file], BILL_MIME_TYPES, 1, 1, 'PDF, JPEG, or PNG electricity bill');
   const formData = new FormData();
   formData.append('file', file, file.name);
   return postMultipart<ElectricityBillUploadResponse>('/api/uploads/electricity-bill', formData);
