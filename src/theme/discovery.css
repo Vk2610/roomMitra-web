@@ -65,20 +65,17 @@
   color: var(--green);
 }
 .wordmark {
-  font-size: 21px;
-  font-weight: 800;
-  letter-spacing: -0.9px;
-  color: var(--brand-primary);
-  gap: 4px !important;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  flex-shrink: 0;
 }
 .wordmark img {
-  width: 36px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: 8px;
-}
-.wordmark span span {
-  color: #738e32;
+  width: auto;
+  height: 46px;
+  object-fit: contain;
+  border-radius: 0;
+  display: block;
 }
 .market-links,
 .market-tabs {
@@ -707,12 +704,9 @@
   .market-links button {
     min-height: 40px;
   }
-  .wordmark {
-    font-size: 18px;
-  }
   .wordmark img {
-    width: 30px;
-    height: 30px;
+    width: auto;
+    height: 36px;
   }
   .market-tools button {
     min-width: 36px;

@@ -86,11 +86,13 @@ export function Navbar() {
           className="wordmark"
           onClick={() => navigateTo('landing')}
           title="RoomMitra Web · Home"
+          aria-label="RoomMitra Home"
         >
-          <img src={import.meta.env.BASE_URL + 'brand/roommitra-icon.png'} alt="" />
-          <span>
-            Room<span>Mitra</span>
-          </span>
+          <img
+            className="wordmark-svg"
+            src={import.meta.env.BASE_URL + 'brand/roommitra-logo.svg'}
+            alt="RoomMitra"
+          />
         </button>
         <nav aria-label="Primary" className="market-links">
           <button aria-current={isHome} onClick={() => navigateTo('landing')}>
