@@ -13,6 +13,8 @@ import {
   Utensils,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { AddressAutocomplete } from '../components/geo/AddressAutocomplete';
+import { LocationPromptCard } from '../components/geo/LocationPromptCard';
 import { SiteFooter } from '../components/layout/SiteFooter';
 import { BrandSelect } from '../components/ui/BrandSelect';
 import { RoomPhotoVisual } from '../components/ui/RoomVisual';
@@ -145,7 +147,7 @@ function HeroEmptyVisual({ city, onOpenMap }) {
         <circle cx="172" cy="220" r="5" fill="#b45332" />
       </svg>
       <div className="rm-hp-hero-fallback-meta">
-        <span>Explore neighbourhoods in {city}</span>
+        <span>{city ? `Explore neighbourhoods in ${city}` : 'Explore nearby neighbourhoods on map'}</span>
         <ArrowRight size={15} />
       </div>
     </button>
@@ -154,6 +156,11 @@ function HeroEmptyVisual({ city, onOpenMap }) {
 
 export function SiteHomePage() {
   const {
+    activeLocation,
+    locationStatus,
+    locationLabel,
+    selectPlaceSuggestion,
+    detectCurrentLocation,
     city,
     listings,
     homeFeedData,
@@ -173,16 +180,23 @@ export function SiteHomePage() {
     refreshMesses,
     navigateTo,
     executeSearch,
+    executePlaceSearch,
     openDetail,
     toggleSave,
+    showToast,
   } = useAppState();
 
   const [searchMode, setSearchMode] = useState('rooms'); // 'rooms' | 'mess'
   const [roomQuery, setRoomQuery] = useState('');
+  const [roomPlace, setRoomPlace] = useState(null);
   const [roomCategory, setRoomCategory] = useState('All');
   const [roomBudget, setRoomBudget] = useState(16000);
   const [messQuery, setMessQuery] = useState('');
+  const [messPlace, setMessPlace] = useState(null);
   const [messDiet, setMessDiet] = useState('All');
+
+  const displayArea = locationLabel || city || '';
+  const needsLocationGate = locationStatus === 'NEEDS_LOCATION' && !activeLocation;
 
   const recentRooms = useMemo(() => {
     const source =
@@ -204,24 +218,43 @@ export function SiteHomePage() {
   const featuredMess = messes?.[0] || null;
   const secondaryMesses = useMemo(() => (messes || []).slice(1, 5), [messes]);
 
-  const isRoomsInitialLoading = Boolean(homeLoading && !homeHasLoaded && recentRooms.length === 0);
-  const isHeroLoading = Boolean(homeLoading && !homeHasLoaded && !heroRoom);
-  const isMessInitialLoading = Boolean(messLoading && !messHasLoaded && (messes || []).length === 0);
+  const isRoomsInitialLoading = Boolean(
+    locationStatus === 'INITIALIZING' || (homeLoading && !homeHasLoaded && recentRooms.length === 0)
+  );
+  const isHeroLoading = Boolean(
+    locationStatus === 'INITIALIZING' || (homeLoading && !homeHasLoaded && !heroRoom)
+  );
+  const isMessInitialLoading = Boolean(
+    locationStatus === 'INITIALIZING' ||
+      (messLoading && !messHasLoaded && (messes || []).length === 0)
+  );
 
   const handleRoomSubmit = (e) => {
     e.preventDefault();
-    executeSearch(roomQuery, {
+    const presets = {
       category: roomCategory,
       maxBudget: Number(roomBudget) || 16000,
-    });
+    };
+    if (roomPlace && roomPlace.title === roomQuery.trim()) {
+      executePlaceSearch(roomPlace, presets);
+    } else {
+      executeSearch(roomQuery, presets);
+    }
   };
 
   const handleMessSubmit = (e) => {
     e.preventDefault();
     const clean = messQuery.trim();
-    setMessSearchDraft(clean);
-    setMessDietFilter(messDiet);
-    refreshMesses(city, clean, messDiet);
+    if (messPlace && messPlace.title === clean) {
+      selectPlaceSuggestion(messPlace);
+      setMessSearchDraft('');
+      setMessDietFilter(messDiet);
+      refreshMesses(null, '', messDiet, { lat: messPlace.lat, lng: messPlace.lng, radiusKm: 20 });
+    } else {
+      setMessSearchDraft(clean);
+      setMessDietFilter(messDiet);
+      refreshMesses(activeLocation, clean, messDiet);
+    }
     navigateTo('mess');
   };
 
@@ -239,10 +272,14 @@ export function SiteHomePage() {
       <section className="rm-hp-hero">
         <div className="market-width rm-hp-hero-grid">
           <div className="rm-hp-hero-left">
-            <p className="rm-hp-eyebrow">Accommodation &amp; mess in {city}</p>
+            <p className="rm-hp-eyebrow">
+              {displayArea
+                ? `Accommodation & mess in ${displayArea}`
+                : 'Location-first rooms & monthly mess discovery'}
+            </p>
             <h1>Find your place. Feel at home.</h1>
             <p className="rm-hp-lead">
-              Discover rooms, flats and monthly mess services in your city.
+              Discover rooms, flats and monthly mess services near your location.
             </p>
 
             {/* Dual-mode Search Interface */}
@@ -275,18 +312,39 @@ export function SiteHomePage() {
                       type="button"
                       className="rm-hp-city-btn"
                       onClick={() => setActiveModal('city')}
-                      title="Change city"
+                      title="Change location"
                     >
                       <MapPin size={16} aria-hidden="true" />
-                      <span>{city}</span>
+                      <span>{displayArea || 'Set location'}</span>
                     </button>
-                    <input
-                      type="text"
+                    <AddressAutocomplete
+                      tone="rooms"
+                      showIcon={false}
                       value={roomQuery}
-                      onChange={(e) => setRoomQuery(e.target.value)}
-                      placeholder="Locality, college or landmark…"
-                      aria-label="Search rooms by city or locality"
-                      className="rm-hp-search-input"
+                      onValueChange={(next) => {
+                        setRoomQuery(next);
+                        setRoomPlace(null);
+                      }}
+                      nearLat={activeLocation?.lat ?? null}
+                      nearLng={activeLocation?.lng ?? null}
+                      placeholder="Area, college, or city (e.g. Pimpri-Chinchwad, Wakad)…"
+                      ariaLabel="Search rooms by area, college or city"
+                      onSelect={(place) => {
+                        setRoomPlace(place);
+                        selectPlaceSuggestion(place);
+                      }}
+                      onFreeTextSubmit={(raw) =>
+                        executeSearch(raw, {
+                          category: roomCategory,
+                          maxBudget: Number(roomBudget) || 16000,
+                        })
+                      }
+                      onUseCurrentLocation={() => {
+                        detectCurrentLocation().catch(() =>
+                          showToast('Location permission denied — type an area to search')
+                        );
+                      }}
+                      inputClassName="rm-hp-search-input w-full pr-8"
                     />
                   </div>
 
@@ -320,18 +378,39 @@ export function SiteHomePage() {
                       type="button"
                       className="rm-hp-city-btn"
                       onClick={() => setActiveModal('city')}
-                      title="Change city"
+                      title="Change location"
                     >
                       <MapPin size={16} aria-hidden="true" />
-                      <span>{city}</span>
+                      <span>{displayArea || 'Set location'}</span>
                     </button>
-                    <input
-                      type="text"
+                    <AddressAutocomplete
+                      tone="mess"
+                      showIcon={false}
                       value={messQuery}
-                      onChange={(e) => setMessQuery(e.target.value)}
-                      placeholder="Locality, mess name or city…"
-                      aria-label="Search mess by city or locality"
-                      className="rm-hp-search-input"
+                      onValueChange={(next) => {
+                        setMessQuery(next);
+                        setMessPlace(null);
+                      }}
+                      nearLat={activeLocation?.lat ?? null}
+                      nearLng={activeLocation?.lng ?? null}
+                      placeholder="Area, mess name or city (e.g. Wakad, Kothrud)…"
+                      ariaLabel="Search mess by area, locality or city"
+                      onSelect={(place) => {
+                        setMessPlace(place);
+                        selectPlaceSuggestion(place);
+                      }}
+                      onFreeTextSubmit={(raw) => {
+                        setMessSearchDraft(raw);
+                        setMessDietFilter(messDiet);
+                        refreshMesses(activeLocation, raw, messDiet);
+                        navigateTo('mess');
+                      }}
+                      onUseCurrentLocation={() => {
+                        detectCurrentLocation().catch(() =>
+                          showToast('Location permission denied — type an area to search')
+                        );
+                      }}
+                      inputClassName="rm-hp-search-input w-full pr-8"
                     />
                   </div>
 
@@ -392,10 +471,12 @@ export function SiteHomePage() {
                     onClick={() => openDetail(heroRoom.id)}
                   >
                     {heroRoom.title}
-                    <span>
-                      {' '}
-                      · {heroRoom.locality}, {city}
-                    </span>
+                    {(heroRoom.locality || heroRoom.city || displayArea) && (
+                      <span>
+                        {' '}
+                        · {[heroRoom.locality, heroRoom.city || displayArea].filter(Boolean).join(', ')}
+                      </span>
+                    )}
                   </button>
                   <span className="rm-hp-hero-caption-price">
                     {formatINR(heroRoom.price)}/mo
@@ -458,7 +539,15 @@ export function SiteHomePage() {
             </button>
           </div>
 
-          {isRoomsInitialLoading ? (
+          {needsLocationGate ? (
+            <LocationPromptCard
+              compact
+              variant="rooms"
+              onSelectPlace={(place) => selectPlaceSuggestion(place)}
+              onDetectGps={detectCurrentLocation}
+              onError={(msg) => showToast(msg)}
+            />
+          ) : isRoomsInitialLoading ? (
             <div className="rm-hp-prop-grid" aria-busy="true">
               {[0, 1, 2].map((idx) => (
                 <SkeletonCard key={idx} variant="room-compact" />
@@ -468,11 +557,11 @@ export function SiteHomePage() {
             <ErrorState
               title="Could not load recent places"
               message={homeError}
-              onRetry={() => refreshHomeFeed(city, 'All')}
+              onRetry={() => refreshHomeFeed(activeLocation || city, 'All')}
             />
           ) : recentRooms.length === 0 ? (
             <div className="rm-hp-empty">
-              <h3>No listings available in {city} yet</h3>
+              <h3>No listings available near {displayArea || 'this area'} yet</h3>
               <p>
                 Check nearby areas on search or share a vacant room, flat or PG bed to help others
                 moving here.
@@ -603,7 +692,15 @@ export function SiteHomePage() {
             </button>
           </div>
 
-          {isMessInitialLoading ? (
+          {needsLocationGate ? (
+            <LocationPromptCard
+              compact
+              variant="mess"
+              onSelectPlace={(place) => selectPlaceSuggestion(place)}
+              onDetectGps={detectCurrentLocation}
+              onError={(msg) => showToast(msg)}
+            />
+          ) : isMessInitialLoading ? (
             <div className="rm-hp-mess-skeleton" aria-busy="true">
               <div className="rm-hp-mess-feature-skel">
                 <SkeletonImage aspectRatio="16/10" radius={10} />
@@ -620,11 +717,11 @@ export function SiteHomePage() {
             <ErrorState
               title="Could not load mess services"
               message={messError}
-              onRetry={() => refreshMesses(city, '', 'All')}
+              onRetry={() => refreshMesses(activeLocation || city, '', 'All')}
             />
           ) : !featuredMess ? (
             <div className="rm-hp-empty is-mess">
-              <h3>No mess services listed in {city} yet</h3>
+              <h3>No mess services listed near {displayArea || 'this area'} yet</h3>
               <p>
                 Know a reliable local mess or run a monthly tiffin service? Share timings and meal
                 rates for people living nearby.

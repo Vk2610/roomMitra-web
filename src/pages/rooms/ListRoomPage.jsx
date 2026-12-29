@@ -1,21 +1,18 @@
-import { Camera, Check, FileText, MapPin, Upload, X } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Check, FileText, Upload, X } from 'lucide-react';
+import React, { useState } from 'react';
 import { createFreshListWizard, useAppState } from '../../store/AppStateContext';
 import { FILTER_AMENITIES } from '../../lib/constants';
 import * as uploads from '../../lib/uploadClient';
 import { formatINR, formatVacancy } from '../../lib/formatters';
-import { forwardGeocodeLocation, reverseGeocodeLocation, searchOsmPlaces } from '../../lib/geo';
-import { OsmPinPicker } from '../../components/maps/OsmMapView';
+import { isWithinIndiaBounds } from '../../lib/geo';
+import { LocationPinPicker } from '../../components/geo/LocationPinPicker';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
-import { Skeleton } from '../../components/ui/skeleton';
 import { RichHorizontalCard } from '../../features/rooms/components/ListingCards';
 export function ListRoomPage() {
   const {
+    activeLocation,
     city,
     user,
-    popularAreas,
-    areasLoading,
-    areasHasLoaded,
     openAuth,
     listWizard,
     setListWizard,
@@ -27,50 +24,8 @@ export function ListRoomPage() {
   const [uploadingBill, setUploadingBill] = useState(false);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [uploadError, setUploadError] = useState('');
-  const [localitySuggestions, setLocalitySuggestions] = useState([]);
-  const [showLocalityMenu, setShowLocalityMenu] = useState(false);
-  const [geocodingStep2, setGeocodingStep2] = useState(false);
-  const geocodedLocalityRef = useRef('');
   const w = listWizard;
-
-  useEffect(() => {
-    if (w.step !== 2) {
-      setShowLocalityMenu(false);
-      return;
-    }
-    const clean = (w.locality || '').trim();
-    if (clean.length < 3) {
-      setLocalitySuggestions([]);
-      return;
-    }
-    const cacheKey = `${city}:${clean}`;
-    if (geocodedLocalityRef.current === cacheKey) {
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const results = await searchOsmPlaces(clean, {
-          city,
-          limit: 5,
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) {
-          setLocalitySuggestions(results);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setLocalitySuggestions([]);
-        }
-      }
-    }, 380);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [w.step, w.locality, city]);
+  const displayCity = w.city || city || 'India';
   if (w.publishedListingId) {
     return (
       <div className="workspace publish-success">
@@ -162,7 +117,7 @@ export function ListRoomPage() {
       setUploadingPhotos(false);
     }
   };
-  const handleNext = async () => {
+  const handleNext = () => {
     if (!user) {
       showToast('Please sign in to post a room');
       openAuth('signin');
@@ -183,23 +138,13 @@ export function ListRoomPage() {
         showToast('Add at least 1 room photo to continue');
         return;
       }
-      const cleanLocality = (w.locality || '').trim();
-      const cacheKey = `${city}:${cleanLocality}`;
-      if (cleanLocality && geocodedLocalityRef.current !== cacheKey) {
-        setGeocodingStep2(true);
-        try {
-          const coords = await forwardGeocodeLocation(cleanLocality, city);
-          geocodedLocalityRef.current = cacheKey;
-          setListWizard((prev) => ({
-            ...prev,
-            approxLat: coords.lat,
-            approxLng: coords.lng,
-            step: 3,
-          }));
-          return;
-        } finally {
-          setGeocodingStep2(false);
-        }
+      if (!isWithinIndiaBounds(Number(w.approxLat), Number(w.approxLng))) {
+        showToast('Please pin your listing location inside India before continuing');
+        return;
+      }
+      if (!String(w.city || '').trim() || !String(w.locality || '').trim()) {
+        showToast('Please enter both Locality and City');
+        return;
       }
     }
     if (w.step < 4) {
@@ -234,7 +179,7 @@ export function ListRoomPage() {
               </p>
             </div>
           </div>
-          <span className="text-sm text-[#525c59]">{city}</span>
+          <span className="text-sm text-[#525c59]">{displayCity}</span>
         </div>
         <ol className="editor-nav">
           {['Owner Check', 'Photos & Basics', 'Vacancy & Rent', 'Preview'].map((title, i) => (
@@ -466,194 +411,39 @@ export function ListRoomPage() {
                   ))}
                 </div>
               </div>
+              <LocationPinPicker
+                tone="rooms"
+                nearLat={activeLocation?.lat ?? null}
+                nearLng={activeLocation?.lng ?? null}
+                value={{
+                  city: w.city || '',
+                  locality: w.locality || '',
+                  approxLat: w.approxLat ?? null,
+                  approxLng: w.approxLng ?? null,
+                }}
+                onChange={(patch) =>
+                  setListWizard((prev) => ({
+                    ...prev,
+                    ...patch,
+                  }))
+                }
+              />
               <div>
-                <p className="text-[15px] font-semibold text-[#1c2423] mb-2.5">
-                  Locality in {city}
+                <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
+                  Exact Street / Landmark Address
+                </label>
+                <p className="text-[12px] text-[#606866] mb-1.5">
+                  Kept private and shared only after you confirm a visit booking.
                 </p>
-                <div className="relative mb-2.5">
-                  <input
-                    type="text"
-                    role="combobox"
-                    aria-expanded={showLocalityMenu && localitySuggestions.length > 0}
-                    aria-controls="list-room-locality-listbox"
-                    aria-autocomplete="list"
-                    value={w.locality}
-                    onFocus={() => setShowLocalityMenu(true)}
-                    onBlur={() => {
-                      setTimeout(() => setShowLocalityMenu(false), 120);
-                    }}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      setListWizard((prev) => ({ ...prev, locality: nextVal }));
-                      setShowLocalityMenu(true);
-                    }}
-                    placeholder="e.g. Sadar Bazar"
-                    autoComplete="off"
-                    className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none"
-                  />
-                  {showLocalityMenu &&
-                    (() => {
-                      const cleanTerm = (w.locality || '').trim().toLowerCase();
-                      const matchingAreas =
-                        cleanTerm.length >= 2
-                          ? (popularAreas || []).filter((a) =>
-                              a.name.toLowerCase().includes(cleanTerm)
-                            )
-                          : [];
-                      const areaKeys = new Set(matchingAreas.map((a) => a.name.toLowerCase()));
-                      const filteredOsm = localitySuggestions.filter(
-                        (s) => !areaKeys.has(s.name.toLowerCase())
-                      );
-                      if (matchingAreas.length === 0 && filteredOsm.length === 0) return null;
-                      return (
-                        <ul
-                          id="list-room-locality-listbox"
-                          role="listbox"
-                          aria-label={`Localities in ${city}`}
-                          className="absolute left-0 right-0 top-[calc(100%+4px)] z-30 bg-white border border-[#d5dbd8] rounded-lg shadow-md max-h-60 overflow-y-auto py-1"
-                        >
-                          {matchingAreas.map((area) => (
-                            <li key={`area-${area.name}`} role="presentation">
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={w.locality === area.name}
-                                onMouseDown={async (e) => {
-                                  e.preventDefault();
-                                  setShowLocalityMenu(false);
-                                  setListWizard((prev) => ({
-                                    ...prev,
-                                    locality: area.name,
-                                    exactAddress: prev.exactAddress.trim()
-                                      ? prev.exactAddress
-                                      : `${area.name}, ${city}`,
-                                  }));
-                                  const coords = await forwardGeocodeLocation(area.name, city);
-                                  geocodedLocalityRef.current = `${city}:${area.name}`;
-                                  setListWizard((prev) => ({
-                                    ...prev,
-                                    approxLat: coords.lat,
-                                    approxLng: coords.lng,
-                                  }));
-                                }}
-                                className="w-full px-3.5 py-2.5 text-left hover:bg-[#f3f6f4] flex items-start gap-2.5"
-                              >
-                                <MapPin size={15} className="text-brand mt-0.5 shrink-0" />
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-[13.5px] font-semibold text-[#1c2423] truncate">
-                                    {area.name}
-                                  </p>
-                                  <p className="text-[12px] text-[#606866] truncate">
-                                    {area.subtitle || `Popular area in ${city}`}
-                                  </p>
-                                </div>
-                              </button>
-                            </li>
-                          ))}
-                          {filteredOsm.map((item) => (
-                            <li key={`${item.name}-${item.lat}-${item.lng}`} role="presentation">
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={w.locality === item.name}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  geocodedLocalityRef.current = `${city}:${item.name}`;
-                                  setListWizard((prev) => ({
-                                    ...prev,
-                                    locality: item.name,
-                                    approxLat: item.lat,
-                                    approxLng: item.lng,
-                                    exactAddress: prev.exactAddress.trim()
-                                      ? prev.exactAddress
-                                      : `${item.name}, ${city}`,
-                                  }));
-                                  setShowLocalityMenu(false);
-                                }}
-                                className="w-full px-3.5 py-2.5 text-left hover:bg-[#f3f6f4] flex items-start gap-2.5"
-                              >
-                                <MapPin size={15} className="text-[#606866] mt-0.5 shrink-0" />
-                                <div className="min-w-0">
-                                  <p className="text-[13.5px] font-semibold text-[#1c2423] truncate">
-                                    {item.name}
-                                  </p>
-                                  <p className="text-[12px] text-[#606866] truncate">
-                                    {item.subtitle}
-                                  </p>
-                                </div>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      );
-                    })()}
-                </div>
-                {areasLoading && !areasHasLoaded && popularAreas.length === 0 ? (
-                  <div className="flex flex-wrap gap-2" aria-hidden="true">
-                    {[96, 112, 84, 102].map((w, idx) => (
-                      <Skeleton key={idx} width={w} height={36} radius={8} />
-                    ))}
-                  </div>
-                ) : popularAreas.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {popularAreas.map((a) => (
-                      <button
-                        key={a.name}
-                        type="button"
-                        onClick={async () => {
-                          setListWizard((prev) => ({ ...prev, locality: a.name }));
-                          const coords = await forwardGeocodeLocation(a.name, city);
-                          geocodedLocalityRef.current = `${city}:${a.name}`;
-                          setListWizard((prev) => ({
-                            ...prev,
-                            approxLat: coords.lat,
-                            approxLng: coords.lng,
-                          }));
-                        }}
-                        className={`h-9 px-4 rounded-lg text-[13px] font-medium border ${
-                          w.locality === a.name
-                            ? 'bg-brand text-white border-brand'
-                            : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
-                        }`}
-                      >
-                        {a.name}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="mt-3 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[13px] font-semibold text-[#1c2423]">
-                      Approximate Map Pin
-                    </p>
-                    <p className="text-[12px] text-[#606866]">
-                      Drag pin or tap map to adjust area
-                    </p>
-                  </div>
-                  <OsmPinPicker
-                    lat={w.approxLat}
-                    lng={w.approxLng}
-                    city={city}
-                    onPinDragEnd={async ({ lat, lng }) => {
-                      setListWizard((prev) => ({
-                        ...prev,
-                        approxLat: lat,
-                        approxLng: lng,
-                      }));
-                      const rev = await reverseGeocodeLocation(lat, lng, city);
-                      if (rev.locality) {
-                        geocodedLocalityRef.current = `${city}:${rev.locality}`;
-                        setListWizard((prev) => ({
-                          ...prev,
-                          locality: rev.locality,
-                          exactAddress: prev.exactAddress.trim()
-                            ? prev.exactAddress
-                            : `${rev.locality}, ${city}`,
-                        }));
-                      }
-                    }}
-                  />
-                </div>
+                <input
+                  type="text"
+                  value={w.exactAddress}
+                  onChange={(e) =>
+                    setListWizard((prev) => ({ ...prev, exactAddress: e.target.value }))
+                  }
+                  placeholder="House/Flat No., Building name, nearby landmark…"
+                  className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
+                />
               </div>
               <div>
                 <label className="block text-[15px] font-semibold text-[#1c2423] mb-2">
@@ -663,7 +453,7 @@ export function ListRoomPage() {
                   type="text"
                   value={w.title}
                   onChange={(e) => setListWizard((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder={`e.g. ${w.locality} Bright ${w.roomType}`}
+                  placeholder={`e.g. ${w.locality || 'Sunny'} Bright ${w.roomType}`}
                   className="w-full h-12 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
                 />
               </div>
@@ -853,7 +643,6 @@ export function ListRoomPage() {
           {w.step < 4 ? (
             <button
               type="button"
-              disabled={geocodingStep2}
               onClick={handleNext}
               className={`flex-1 h-12 rounded-lg text-[15px] font-semibold active:scale-[0.99] transition-all ${
                 w.step === 1 && !canProceedStep1
@@ -861,7 +650,7 @@ export function ListRoomPage() {
                   : 'bg-brand text-white hover:bg-brand-hover'
               }`}
             >
-              {geocodingStep2 ? 'Locating area…' : 'Continue'}
+              Continue
             </button>
           ) : (
             <button

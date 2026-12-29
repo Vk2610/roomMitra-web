@@ -1,4 +1,6 @@
-import { graphqlRequest } from '../../../lib/graphqlClient';
+import { MAP_MESSES_VIEWPORT_QUERY } from '../../../graphql/geoQueries';
+import { ApiError, graphqlRequest } from '../../../lib/graphqlClient';
+import type { MapMessPin, MapViewportBounds } from '../../../types/geo';
 import type {
   CreateMessInput,
   DietType,
@@ -6,6 +8,13 @@ import type {
   MessEnquiryType,
   MessListing,
 } from '../types';
+
+function isSchemaArgError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  return /Unknown argument|not defined|Variable .* type|Unknown field|Field .* is undefined/i.test(
+    err.message || ''
+  );
+}
 
 const MESS_FIELDS = `
   id name city locality postedByRole dietType timings
@@ -19,7 +28,61 @@ export async function searchMesses(params: {
   city?: string | null;
   query?: string | null;
   dietType?: DietType;
+  searchLat?: number | null;
+  searchLng?: number | null;
+  radiusKm?: number | null;
 }): Promise<MessListing[]> {
+  const hasCoords =
+    typeof params.searchLat === 'number' &&
+    Number.isFinite(params.searchLat) &&
+    typeof params.searchLng === 'number' &&
+    Number.isFinite(params.searchLng);
+
+  if (hasCoords) {
+    try {
+      const data = await graphqlRequest<
+        { searchMesses: MessListing[] },
+        {
+          city?: string | null;
+          query?: string | null;
+          dietType?: DietType;
+          searchLat?: number | null;
+          searchLng?: number | null;
+          radiusKm?: number | null;
+        }
+      >(
+        `query SearchMessesCoords(
+          $city: String
+          $query: String
+          $dietType: DietType
+          $searchLat: Float
+          $searchLng: Float
+          $radiusKm: Float
+        ) {
+          searchMesses(
+            city: $city
+            query: $query
+            dietType: $dietType
+            searchLat: $searchLat
+            searchLng: $searchLng
+            radiusKm: $radiusKm
+          ) { ${MESS_FIELDS} }
+        }`,
+        {
+          city: params.city ?? null,
+          query: params.query ?? null,
+          dietType: params.dietType ?? 'ALL',
+          searchLat: params.searchLat ?? null,
+          searchLng: params.searchLng ?? null,
+          radiusKm: params.radiusKm ?? 20,
+        }
+      );
+      return data.searchMesses;
+    } catch (err) {
+      if (!isSchemaArgError(err)) throw err;
+    }
+  }
+
   const data = await graphqlRequest<
     { searchMesses: MessListing[] },
     { city?: string | null; query?: string | null; dietType?: DietType }
@@ -34,6 +97,19 @@ export async function searchMesses(params: {
     }
   );
   return data.searchMesses;
+}
+
+export async function fetchMapMesses(bounds: MapViewportBounds): Promise<MapMessPin[]> {
+  try {
+    const data = await graphqlRequest<{ mapMesses: MapMessPin[] }, MapViewportBounds>(
+      MAP_MESSES_VIEWPORT_QUERY,
+      bounds
+    );
+    return Array.isArray(data.mapMesses) ? data.mapMesses : [];
+  } catch (err) {
+    if (isSchemaArgError(err)) return [];
+    throw err;
+  }
 }
 
 export async function fetchMessDetail(id: string): Promise<MessListing> {
@@ -52,13 +128,30 @@ export async function fetchMyMessListings(): Promise<MessListing[]> {
 }
 
 export async function createMessListing(input: CreateMessInput): Promise<MessListing> {
-  const data = await graphqlRequest<{ createMessListing: MessListing }, { input: CreateMessInput }>(
-    `mutation CreateMessListing($input: CreateMessInput!) {
-      createMessListing(input: $input) { ${MESS_FIELDS} }
-    }`,
-    { input }
-  );
-  return data.createMessListing;
+  try {
+    const data = await graphqlRequest<{ createMessListing: MessListing }, { input: CreateMessInput }>(
+      `mutation CreateMessListing($input: CreateMessInput!) {
+        createMessListing(input: $input) { ${MESS_FIELDS} }
+      }`,
+      { input }
+    );
+    return data.createMessListing;
+  } catch (err) {
+    if (isSchemaArgError(err) && (input.approxLat != null || input.approxLng != null)) {
+      const { approxLat: _lat, approxLng: _lng, ...legacyInput } = input;
+      const retry = await graphqlRequest<
+        { createMessListing: MessListing },
+        { input: CreateMessInput }
+      >(
+        `mutation CreateMessListing($input: CreateMessInput!) {
+          createMessListing(input: $input) { ${MESS_FIELDS} }
+        }`,
+        { input: legacyInput }
+      );
+      return retry.createMessListing;
+    }
+    throw err;
+  }
 }
 
 export async function updateMessListing(params: {

@@ -242,11 +242,12 @@ export function Navbar() {
 }
 
 function CityButton() {
-  const { city, setActiveModal } = useAppState();
+  const { locationLabel, city, setActiveModal } = useAppState();
+  const display = locationLabel || city || 'Set location';
   return (
-    <button className="city-choice" title="Change city" onClick={() => setActiveModal('city')}>
+    <button className="city-choice" title="Change location" onClick={() => setActiveModal('city')}>
       <MapPin size={18} />
-      <span>{city}</span>
+      <span>{display}</span>
       <ChevronDown size={16} />
     </button>
   );

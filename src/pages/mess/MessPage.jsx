@@ -1,16 +1,19 @@
-import { Camera, Clock, Plus, Search, Star, X } from 'lucide-react';
+import { Camera, Clock, Plus, Search, Star } from 'lucide-react';
 import React, { useEffect } from 'react';
-import { useAppState } from '../../store/AppStateContext';
-import { formatINR } from '../../lib/formatters';
+import { AddressAutocomplete } from '../../components/geo/AddressAutocomplete';
+import { LocationPromptCard } from '../../components/geo/LocationPromptCard';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
-import {
-  ErrorState,
-  RefetchBanner,
-  Skeleton,
-  SkeletonPage,
-} from '../../components/ui/skeleton';
+import { ErrorState, RefetchBanner, Skeleton, SkeletonPage } from '../../components/ui/skeleton';
+import { formatINR } from '../../lib/formatters';
+import { useAppState } from '../../store/AppStateContext';
+
 export function MessPage() {
   const {
+    activeLocation,
+    locationStatus,
+    locationLabel,
+    selectPlaceSuggestion,
+    detectCurrentLocation,
     city,
     messes,
     messLoading,
@@ -23,16 +26,31 @@ export function MessPage() {
     setMessDetailModal,
     refreshMesses,
     navigateTo,
+    showToast,
   } = useAppState();
+
+  const displayArea = locationLabel || city || '';
+  const needsLocationGate =
+    locationStatus === 'NEEDS_LOCATION' && !activeLocation && !messSearchDraft.trim();
+
   useEffect(() => {
+    if (needsLocationGate) return;
     const t = setTimeout(() => {
-      refreshMesses(city, messSearchDraft, messDietFilter);
-    }, 280);
+      refreshMesses(activeLocation || city, messSearchDraft, messDietFilter);
+    }, 320);
     return () => clearTimeout(t);
-  }, [city, messSearchDraft, messDietFilter, refreshMesses]);
+  }, [activeLocation, city, messSearchDraft, messDietFilter, needsLocationGate, refreshMesses]);
+
   const filtered = messes;
-  const isInitialLoading = Boolean(messLoading && !messHasLoaded && filtered.length === 0);
-  const isRefetching = Boolean(messLoading && (messHasLoaded || filtered.length > 0));
+  const isInitialLoading = Boolean(
+    !needsLocationGate &&
+      (locationStatus === 'INITIALIZING' ||
+        (messLoading && !messHasLoaded && filtered.length === 0))
+  );
+  const isRefetching = Boolean(
+    !needsLocationGate && messLoading && (messHasLoaded || filtered.length > 0)
+  );
+
   return (
     <div className="market workspace meals">
       <div className="market-width">
@@ -42,8 +60,10 @@ export function MessPage() {
               <span className="inline-flex items-center gap-2 align-middle">
                 <Skeleton width={230} height={26} radius={6} />
               </span>
+            ) : displayArea ? (
+              `Mess & Tiffin near ${displayArea} (${filtered.length})`
             ) : (
-              `Mess & Tiffin in ${city} (${filtered.length})`
+              `Mess & Tiffin (${filtered.length})`
             )}
           </h1>
           <button className="market-link" onClick={() => navigateTo('list-mess')}>
@@ -53,18 +73,32 @@ export function MessPage() {
         <p>Live meal photos</p>
         <div className="meal-search">
           <Search size={18} />
-          <input
-            aria-label="Search mess by city"
+          <AddressAutocomplete
+            tone="mess"
+            showIcon={false}
             value={messSearchDraft}
-            onChange={(e) => setMessSearchDraft(e.target.value)}
-            placeholder="Search mess by city (e.g. Satara, Pune)…"
-            autoComplete="off"
+            onValueChange={setMessSearchDraft}
+            nearLat={activeLocation?.lat ?? null}
+            nearLng={activeLocation?.lng ?? null}
+            placeholder="Search mess by area, college, or city (e.g. Wakad, Kothrud, Pune)…"
+            ariaLabel="Search mess by area or city"
+            onSelect={(place) => {
+              selectPlaceSuggestion(place);
+              setMessSearchDraft('');
+              refreshMesses(null, '', messDietFilter, {
+                lat: place.lat,
+                lng: place.lng,
+                radiusKm: 20,
+              });
+            }}
+            onFreeTextSubmit={(raw) => refreshMesses(activeLocation || city, raw, messDietFilter)}
+            onUseCurrentLocation={() => {
+              detectCurrentLocation().catch(() =>
+                showToast('Location permission denied — type an area to search')
+              );
+            }}
+            inputClassName="w-full h-10 bg-transparent text-[15px] text-[#1c2423] placeholder-gray-400 focus:outline-none pr-8"
           />
-          {messSearchDraft && (
-            <button aria-label="Clear search" onClick={() => setMessSearchDraft('')}>
-              <X size={16} />
-            </button>
-          )}
         </div>
         <div className="market-tabs">
           {['All', 'Veg', 'Non-Veg', 'Veg & Non-Veg'].map((diet) => (
@@ -79,13 +113,23 @@ export function MessPage() {
         </div>
         <div aria-busy={isInitialLoading || isRefetching || undefined} className="mt-4">
           <RefetchBanner visible={isRefetching} label="Updating mess listings…" />
-          {isInitialLoading ? (
-            <SkeletonPage variant="mess" message={`Loading mess and tiffin in ${city}`} />
+          {needsLocationGate ? (
+            <LocationPromptCard
+              variant="mess"
+              onSelectPlace={(place) => selectPlaceSuggestion(place)}
+              onDetectGps={detectCurrentLocation}
+              onError={(msg) => showToast(msg)}
+            />
+          ) : isInitialLoading ? (
+            <SkeletonPage
+              variant="mess"
+              message={`Loading mess and tiffin${displayArea ? ` near ${displayArea}` : ''}`}
+            />
           ) : messError && filtered.length === 0 ? (
             <ErrorState
               title="Could not load mess listings"
               message={messError}
-              onRetry={() => refreshMesses(city, messSearchDraft, messDietFilter)}
+              onRetry={() => refreshMesses(activeLocation || city, messSearchDraft, messDietFilter)}
             />
           ) : filtered.length > 0 ? (
             <>
@@ -94,7 +138,9 @@ export function MessPage() {
                   compact
                   title="Could not refresh mess listings"
                   message={messError}
-                  onRetry={() => refreshMesses(city, messSearchDraft, messDietFilter)}
+                  onRetry={() =>
+                    refreshMesses(activeLocation || city, messSearchDraft, messDietFilter)
+                  }
                 />
               )}
               <div className="property-grid">
@@ -128,7 +174,7 @@ export function MessPage() {
                         </span>
                       </div>
                       <p>
-                        {mess.diet} · {mess.locality}, {city}
+                        {mess.diet} · {[mess.locality, mess.city || displayArea].filter(Boolean).join(', ')}
                       </p>
                       <p className="flex items-center gap-2">
                         <Clock size={16} />

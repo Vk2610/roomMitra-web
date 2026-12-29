@@ -88,7 +88,7 @@ export function SiteFooter() {
 
         <div className="rm-footer-bottom">
           <p className="rm-footer-copy">&copy; 2026 RoomMitra. All rights reserved.</p>
-          <p className="rm-footer-meta">{city}, Maharashtra</p>
+          <p className="rm-footer-meta">{city ? `${city} · India` : 'India'}</p>
         </div>
       </div>
     </footer>

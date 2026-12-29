@@ -26,6 +26,8 @@ export interface MessListing {
   menuHighlight: string;
   subscriptionDetails?: string | null;
   contactPhone?: string | null;
+  approxLat?: number | null;
+  approxLng?: number | null;
   avgRating: number;
   reviewCount: number;
   photos: MessPhoto[];
@@ -44,6 +46,8 @@ export interface CreateMessInput {
   menuHighlight: string;
   subscriptionDetails?: string | null;
   contactPhone?: string | null;
+  approxLat?: number | null;
+  approxLng?: number | null;
   photos: PhotoInput[];
   idempotencyKey: string;
 }

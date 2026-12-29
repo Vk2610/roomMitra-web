@@ -13,6 +13,7 @@ import type {
   RoomType,
 } from '../features/rooms/types';
 import type { VisitRequest } from '../features/visits/types';
+import type { MapMessPin } from '../types/geo';
 import { getCloudinaryUrl } from './cloudinary';
 
 export function buildInitials(name: string | null | undefined): string {
@@ -304,8 +305,9 @@ export interface UiRoomListing {
   landmarks: string[];
   houseRules: string[];
   exactAddress?: string | null;
-  approxLat: number;
-  approxLng: number;
+  approxLat: number | null;
+  approxLng: number | null;
+  pinKind?: 'ROOM';
   owner: {
     id: string | null;
     name: string;
@@ -335,10 +337,14 @@ export function mapRoomToUi(
     displayOrder: p.displayOrder ?? idx,
   }));
 
-  const lat = r.approxLat ?? 17.6805;
-  const lng = r.approxLng ?? 74.0183;
-  const x = Math.min(88, Math.max(12, Math.round((((lng * 1000) % 76) + 76) % 76) + 12));
-  const y = Math.min(82, Math.max(18, Math.round((((lat * 1000) % 64) + 64) % 64) + 18));
+  const lat =
+    typeof r.approxLat === 'number' && Number.isFinite(r.approxLat) ? r.approxLat : null;
+  const lng =
+    typeof r.approxLng === 'number' && Number.isFinite(r.approxLng) ? r.approxLng : null;
+  const posLat = lat ?? 20.5937;
+  const posLng = lng ?? 78.9629;
+  const x = Math.min(88, Math.max(12, Math.round((((posLng * 1000) % 76) + 76) % 76) + 12));
+  const y = Math.min(82, Math.max(18, Math.round((((posLat * 1000) % 64) + 64) % 64) + 18));
 
   return {
     id: r.id,
@@ -379,6 +385,7 @@ export function mapRoomToUi(
     exactAddress: r.exactAddress,
     approxLat: lat,
     approxLng: lng,
+    pinKind: 'ROOM',
     owner: {
       id: r.owner?.id ?? null,
       name: r.owner?.name || 'RoomMitra Host',
@@ -434,6 +441,7 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
     houseRules: [],
     approxLat: pin.approxLat,
     approxLng: pin.approxLng,
+    pinKind: 'ROOM',
     owner: { id: '', name: '', responseTime: '', verified: false },
     mapPos: { x, y },
     tone: 'bg-gray-200',
@@ -447,6 +455,53 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
             url: getCloudinaryUrl(pin.coverPhotoUrl, 'card'),
             detailUrl: getCloudinaryUrl(pin.coverPhotoUrl, 'detail'),
             uploadedBy: 'Owner',
+            isCover: true,
+            displayOrder: 0,
+          },
+        ]
+      : [],
+  };
+}
+
+export interface UiMapMessPin {
+  id: string;
+  pinKind: 'MESS';
+  title: string;
+  locality: string;
+  city: string;
+  price: number | null;
+  monthlyPrice: number | null;
+  mealTypes: string[];
+  distance: number;
+  approxLat: number;
+  approxLng: number;
+  verified: boolean;
+  photos: UiListingPhoto[];
+}
+
+export function mapMapMessPinToUi(pin: MapMessPin): UiMapMessPin {
+  const coverUrl = pin.coverPhotoUrl ? getCloudinaryUrl(pin.coverPhotoUrl, 'card') : '';
+  return {
+    id: pin.id,
+    pinKind: 'MESS',
+    title: pin.title,
+    locality: pin.locality,
+    city: pin.city,
+    price: pin.monthlyPrice,
+    monthlyPrice: pin.monthlyPrice,
+    mealTypes: Array.isArray(pin.mealTypes) ? pin.mealTypes : [],
+    distance: pin.distanceKm != null ? Number(pin.distanceKm.toFixed(1)) : 0,
+    approxLat: pin.approxLat,
+    approxLng: pin.approxLng,
+    verified: Boolean(pin.verified),
+    photos: coverUrl
+      ? [
+          {
+            id: `${pin.id}-mess-cover`,
+            label: pin.title,
+            url: coverUrl,
+            detailUrl: getCloudinaryUrl(pin.coverPhotoUrl, 'detail'),
+            uploadedBy: 'Mess Owner',
             isCover: true,
             displayOrder: 0,
           },
@@ -471,6 +526,8 @@ export interface UiMessListing {
   menuHighlight: string;
   subscriptionDetails?: string | null;
   contactPhone?: string | null;
+  approxLat?: number | null;
+  approxLng?: number | null;
   rating: number;
   reviews: number;
   addedLabel: string;
@@ -494,6 +551,8 @@ export function mapMessToUi(m: MessListing): UiMessListing {
     menuHighlight: m.menuHighlight,
     subscriptionDetails: m.subscriptionDetails,
     contactPhone: m.contactPhone,
+    approxLat: m.approxLat ?? null,
+    approxLng: m.approxLng ?? null,
     rating: Number(m.avgRating || 0),
     reviews: m.reviewCount ?? 0,
     addedLabel: formatRelativeTime(m.createdAt),

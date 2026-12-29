@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Map, Search, Star } from 'lucide-react';
 import React, { useRef } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { DiscoveryBar } from '../../components/layout/Navbar';
+import { LocationPromptCard } from '../../components/geo/LocationPromptCard';
 import {
   CompactRecentCard,
   PortraitCard,
@@ -15,7 +16,13 @@ import {
 
 export function HomePage() {
   const {
+    activeLocation,
+    locationStatus,
+    locationLabel,
+    selectPlaceSuggestion,
+    detectCurrentLocation,
     city,
+    popularAreas,
     homeFeedData,
     listings,
     myListingIds,
@@ -27,10 +34,13 @@ export function HomePage() {
     refreshHomeFeed,
     navigateTo,
     executeSearch,
+    showToast,
   } = useAppState();
 
   const railRef = useRef(null);
-  const isInitialLoading = Boolean(homeLoading && !homeHasLoaded);
+  const displayArea = locationLabel || city || 'your area';
+  const needsLocationGate = locationStatus === 'NEEDS_LOCATION' && !activeLocation;
+  const isInitialLoading = Boolean(locationStatus === 'INITIALIZING' || (homeLoading && !homeHasLoaded));
   const isRefetching = Boolean(homeLoading && homeHasLoaded);
   const within3km = homeFeedData?.within3KmCount ?? listings.filter((x) => x.distance <= 3).length;
   const totalActiveCount = homeFeedData?.totalActiveCount ?? listings.length;
@@ -62,14 +72,18 @@ export function HomePage() {
     <div className="market">
       <div className="market-width">
         <div className="market-heading">
-          <h1>Rooms around your location in {city}</h1>
+          <h1>
+            {activeLocation || city
+              ? `Rooms around ${displayArea}`
+              : 'Discover rooms near your location'}
+          </h1>
           <button className="market-link" onClick={() => navigateTo('mess')}>
             Explore Mess &amp; Tiffin <ChevronRight size={16} />
           </button>
         </div>
         <p>
-          Browse verified zero-brokerage rooms, flats &amp; PGs near YCIS, Shivaji College, and
-          Yashoda Campus.
+          Browse transparent zero-brokerage rooms, flats &amp; PGs near colleges, IT parks, and
+          residential neighbourhoods.
         </p>
         <DiscoveryBar>
           <button className="search-trigger" onClick={() => navigateTo('search')}>
@@ -93,26 +107,33 @@ export function HomePage() {
             View on map
           </button>
         </div>
-        {isInitialLoading ? (
-          <SkeletonPage variant="home" message={`Loading rooms in ${city}`} />
+        {needsLocationGate ? (
+          <LocationPromptCard
+            variant="rooms"
+            onSelectPlace={(place) => selectPlaceSuggestion(place)}
+            onDetectGps={detectCurrentLocation}
+            onError={(msg) => showToast(msg)}
+          />
+        ) : isInitialLoading ? (
+          <SkeletonPage variant="home" message={`Loading rooms near ${displayArea}`} />
         ) : homeError && listings.length === 0 ? (
           <ErrorState
-            title={`Couldn't load rooms in ${city}`}
+            title={`Couldn't load rooms near ${displayArea}`}
             message={homeError}
-            onRetry={() => refreshHomeFeed(city, homeCategory)}
+            onRetry={() => refreshHomeFeed(activeLocation || city, homeCategory)}
           />
         ) : (
           <div aria-busy={isRefetching || undefined}>
             <RefetchBanner
               visible={isRefetching}
-              label={`Refreshing ${homeCategory === 'All' ? 'rooms' : homeCategory} in ${city}…`}
+              label={`Refreshing ${homeCategory === 'All' ? 'rooms' : homeCategory} near ${displayArea}…`}
             />
             {homeError && (
               <ErrorState
                 compact
                 title="Refresh failed"
                 message={homeError}
-                onRetry={() => refreshHomeFeed(city, homeCategory)}
+                onRetry={() => refreshHomeFeed(activeLocation || city, homeCategory)}
               />
             )}
             <section>
@@ -135,7 +156,7 @@ export function HomePage() {
                 </div>
               </div>
               <p>
-                {totalActiveCount} stays in {city} · {within3km} rooms within 3 km
+                {totalActiveCount} stays near {displayArea} · {within3km} rooms within 3 km
               </p>
               {exploreItems.length > 0 ? (
                 <>
@@ -150,9 +171,9 @@ export function HomePage() {
                 </>
               ) : (
                 <div className="empty-copy">
-                  <h3>No rooms to show in {city}</h3>
+                  <h3>No rooms to show near {displayArea}</h3>
                   <button className="market-link" onClick={() => navigateTo('search')}>
-                    Search all areas <ChevronRight size={16} />
+                    Search other areas <ChevronRight size={16} />
                   </button>
                 </div>
               )}
@@ -160,7 +181,7 @@ export function HomePage() {
             {popularItems.length > 0 && (
               <section>
                 <div className="section-line">
-                  <h2>Popular in {city}</h2>
+                  <h2>Popular near {displayArea}</h2>
                   <button className="market-link" onClick={() => executeSearch('')}>
                     See all <ChevronRight size={16} />
                   </button>
@@ -188,11 +209,10 @@ export function HomePage() {
           </div>
         )}
         <footer>
-          <p>{city}, Maharashtra • We provide platforms, not any accommodation</p>
-          <p>
-            Sadar Bazar · Powai Naka · Godoli · Shahupuri · Karanje · Radhika Road · Book visits at
-            your own risk
-          </p>
+          <p>{displayArea} • We provide platforms, not any accommodation</p>
+          {popularAreas && popularAreas.length > 0 && (
+            <p>{popularAreas.map((a) => a.name).join(' · ')} · Book visits at your own risk</p>
+          )}
         </footer>
       </div>
     </div>

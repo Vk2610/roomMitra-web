@@ -126,7 +126,8 @@ export function ProfilePage() {
                     )}
                   </div>
                   <p className="text-[14px] text-[#606866] mt-1">
-                    {user.phone || user.email} · Discovering in {city}
+                    {user.phone || user.email}
+                    {city ? ` · Discovering in ${city}` : ''}
                   </p>
                 </div>
               </div>

@@ -9,6 +9,7 @@ import * as inboxApi from '../features/inbox/api/inboxApi';
 import * as notificationApi from '../features/notifications/api/notificationApi';
 import * as reviewReportApi from '../features/reviews/api/reviewReportApi';
 import { ApiError, setUnauthenticatedHandler } from '../lib/graphqlClient';
+import { fetchPlaceSuggestions, isWithinIndiaBounds, reverseGeocode } from '../lib/geo';
 import { stompManager } from '../lib/stompClient';
 import {
   clearAuthSession,
@@ -20,9 +21,19 @@ import {
   subscribeAuthSync,
 } from '../lib/tokenStorage';
 import {
+  distanceKm,
+  locationStore,
+  readCachedLocation,
+  requestBrowserCoords,
+  resolveGpsActiveLocation,
+  saveCachedLocation,
+  suggestionToActiveLocation,
+} from './locationStore';
+import {
   mapCategoryToApi,
   mapConversationToUi,
   mapDietToApi,
+  mapMapMessPinToUi,
   mapMapPinToUi,
   mapMessageToUi,
   mapMessToUi,
@@ -47,8 +58,6 @@ const api = {
 };
 
 export const AppStateContext = createContext(null);
-
-const ACTIVE_CITY_KEY = 'roommitra_active_city';
 
 const PATH_TO_SCREEN = {
   '/': 'landing',
@@ -101,20 +110,12 @@ function resolveScreenFromPath(pathname) {
   return PATH_TO_SCREEN[clean.toLowerCase()] || '404';
 }
 
-function getDefaultCity() {
-  try {
-    return window.localStorage.getItem(ACTIVE_CITY_KEY) || 'Satara';
-  } catch {
-    return 'Satara';
-  }
-}
-
 function getTomorrowIsoDate() {
   const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
   return d.toISOString().slice(0, 10);
 }
 
-export function createFreshListWizard() {
+export function createFreshListWizard(loc = null) {
   return {
     step: 1,
     isOwner: null,
@@ -124,7 +125,8 @@ export function createFreshListWizard() {
     billPrivacyNote: '',
     photos: [],
     category: 'Rooms',
-    locality: 'Sadar Bazar',
+    city: loc?.city || '',
+    locality: loc?.locality || '',
     nearCollege: '',
     title: '',
     pricingMode: 'PER_HEAD',
@@ -143,17 +145,18 @@ export function createFreshListWizard() {
     exactAddress: '',
     availableFrom: new Date().toISOString().slice(0, 10),
     minRentalMonths: 6,
-    approxLat: 17.6805,
-    approxLng: 74.0183,
+    approxLat: typeof loc?.lat === 'number' && Number.isFinite(loc.lat) ? loc.lat : null,
+    approxLng: typeof loc?.lng === 'number' && Number.isFinite(loc.lng) ? loc.lng : null,
     idempotencyKey: generateUuid(),
     publishedListingId: null,
   };
 }
 
-export function createFreshMessWizard() {
+export function createFreshMessWizard(loc = null) {
   return {
     name: '',
-    locality: 'Sadar Bazar',
+    city: loc?.city || '',
+    locality: loc?.locality || '',
     diet: 'Veg',
     timings: '12:00 PM - 3:00 PM · 7:30 PM - 10:00 PM',
     dailyRate: 85,
@@ -163,6 +166,8 @@ export function createFreshMessWizard() {
     subscriptionDetails: '',
     contactPhone: '',
     ownerConfirmed: false,
+    approxLat: typeof loc?.lat === 'number' && Number.isFinite(loc.lat) ? loc.lat : null,
+    approxLng: typeof loc?.lng === 'number' && Number.isFinite(loc.lng) ? loc.lng : null,
     photos: [],
     idempotencyKey: generateUuid(),
     publishedMessId: null,
@@ -174,19 +179,27 @@ export function AppStateProvider({ children }) {
     typeof window !== 'undefined' ? resolveScreenFromPath(window.location.pathname) : 'landing'
   );
   const [history, setHistory] = useState([]);
-  const [city, setCityState] = useState(getDefaultCity);
+  const [activeLocation, setActiveLocationState] = useState(() => readCachedLocation());
+  const [locationStatus, setLocationStatus] = useState(() =>
+    readCachedLocation() ? 'READY' : 'INITIALIZING'
+  );
+  const city = activeLocation?.city || activeLocation?.label || '';
+  const locationLabel = activeLocation?.label || '';
   const [supportedCities, setSupportedCities] = useState([]);
   const [popularAreas, setPopularAreas] = useState([]);
   const [homeCategory, setHomeCategory] = useState('All');
 
   // Home & Discovery State
-  const [homeFeedData, setHomeFeedData] = useState({
-    city: getDefaultCity(),
-    within3KmCount: 0,
-    totalActiveCount: 0,
-    exploreNearYou: [],
-    popularListings: [],
-    recentlyAdded: [],
+  const [homeFeedData, setHomeFeedData] = useState(() => {
+    const cached = readCachedLocation();
+    return {
+      city: cached?.city || cached?.label || null,
+      within3KmCount: 0,
+      totalActiveCount: 0,
+      exploreNearYou: [],
+      popularListings: [],
+      recentlyAdded: [],
+    };
   });
   const [listings, setListings] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
@@ -203,11 +216,12 @@ export function AppStateProvider({ children }) {
   const [messDietFilter, setMessDietFilter] = useState('All');
   const [messSearchDraft, setMessSearchDraft] = useState('');
   const [messDetailModal, setMessDetailModal] = useState(null);
-  const [messWizard, setMessWizard] = useState(createFreshMessWizard);
+  const [messWizard, setMessWizard] = useState(() => createFreshMessWizard(readCachedLocation()));
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
+  const [searchCoords, setSearchCoords] = useState(null);
   const [recentSearches, setRecentSearches] = useState([]);
   const [resultsCategory, setResultsCategory] = useState('All');
   const [sortBy, setSortBy] = useState('relevance');
@@ -221,8 +235,13 @@ export function AppStateProvider({ children }) {
   const [detailReviews, setDetailReviews] = useState(null);
   const [detailSlide, setDetailSlide] = useState(0);
   const [mapRadius, setMapRadius] = useState(3);
+  const [mapLayerMode, setMapLayerMode] = useState('BOTH');
   const [mapPins, setMapPins] = useState([]);
+  const [mapMessPins, setMapMessPins] = useState([]);
+  const [mapViewportBounds, setMapViewportBounds] = useState(null);
+  const [mapCameraKey, setMapCameraKey] = useState(0);
   const [mapSelectedId, setMapSelectedId] = useState('');
+  const [mapSelectedKind, setMapSelectedKind] = useState('ROOM');
 
   // Modals & Overlays State
   const [hoverPeek, setHoverPeek] = useState(null);
@@ -234,7 +253,7 @@ export function AppStateProvider({ children }) {
   const [visitFollowupModal, setVisitFollowupModal] = useState(null);
   const [visitDate, setVisitDate] = useState(getTomorrowIsoDate);
   const [visitTime, setVisitTime] = useState('11:00 AM');
-  const [listWizard, setListWizard] = useState(createFreshListWizard);
+  const [listWizard, setListWizard] = useState(() => createFreshListWizard(readCachedLocation()));
 
   // Inbox, Visits & Notifications State
   const [inboxTab, setInboxTab] = useState('all');
@@ -277,6 +296,14 @@ export function AppStateProvider({ children }) {
   userRef.current = user;
   const cityRef = useRef(city);
   cityRef.current = city;
+  const activeLocationRef = useRef(activeLocation);
+  activeLocationRef.current = activeLocation;
+  const searchCoordsRef = useRef(searchCoords);
+  searchCoordsRef.current = searchCoords;
+  const mapLayerModeRef = useRef(mapLayerMode);
+  mapLayerModeRef.current = mapLayerMode;
+  const mapViewportBoundsRef = useRef(mapViewportBounds);
+  mapViewportBoundsRef.current = mapViewportBounds;
 
   // Async loading, hydration, and error states (centralized)
   const [isAuthLoading, setIsAuthLoading] = useState(() =>
@@ -355,15 +382,77 @@ export function AppStateProvider({ children }) {
     setPushPayload(null);
   }, []);
 
-  const setCity = useCallback((nextCity) => {
-    const clean = (nextCity || 'Satara').trim() || 'Satara';
-    setCityState(clean);
-    try {
-      window.localStorage.setItem(ACTIVE_CITY_KEY, clean);
-    } catch {
-      // ignore
+  const applyActiveLocation = useCallback((nextLoc, { bumpCamera = true } = {}) => {
+    setActiveLocationState(nextLoc);
+    if (nextLoc) {
+      saveCachedLocation(nextLoc);
+      locationStore.setActiveLocation(nextLoc, 'READY');
+      setLocationStatus('READY');
+      if (bumpCamera) setMapCameraKey((k) => k + 1);
+    } else {
+      locationStore.setActiveLocation(null, 'NEEDS_LOCATION');
+      setLocationStatus('NEEDS_LOCATION');
     }
   }, []);
+
+  const setCity = useCallback(
+    async (nextCity) => {
+      const clean = String(nextCity || '').trim();
+      if (!clean) return;
+      const existing = activeLocationRef.current;
+      try {
+        const matches = await fetchPlaceSuggestions({
+          query: clean,
+          nearLat: existing?.lat ?? null,
+          nearLng: existing?.lng ?? null,
+          limit: 1,
+        });
+        if (matches[0]) {
+          applyActiveLocation({
+            label: matches[0].title || clean,
+            locality: matches[0].locality ?? null,
+            city: matches[0].city || clean,
+            lat: matches[0].lat,
+            lng: matches[0].lng,
+            mode: 'SEARCHED',
+            updatedAt: Date.now(),
+          });
+          return;
+        }
+      } catch {
+        // Ignore if suggestions fail; fall back cleanly below
+      }
+      if (existing && Number.isFinite(existing.lat) && Number.isFinite(existing.lng)) {
+        applyActiveLocation({
+          ...existing,
+          label: clean,
+          locality: null,
+          city: clean,
+          mode: 'SEARCHED',
+          updatedAt: Date.now(),
+        });
+      }
+    },
+    [applyActiveLocation]
+  );
+
+  const selectPlaceSuggestion = useCallback(
+    (suggestion, { bumpCamera = true } = {}) => {
+      if (!suggestion || !isWithinIndiaBounds(Number(suggestion.lat), Number(suggestion.lng))) {
+        return null;
+      }
+      const nextLoc = suggestionToActiveLocation(suggestion);
+      applyActiveLocation(nextLoc, { bumpCamera });
+      return nextLoc;
+    },
+    [applyActiveLocation]
+  );
+
+  const detectCurrentLocation = useCallback(async () => {
+    const loc = await resolveGpsActiveLocation();
+    applyActiveLocation(loc, { bumpCamera: true });
+    return loc;
+  }, [applyActiveLocation]);
 
   const skipInitialLoader = useCallback(() => {
     setLoadProgress(1);
@@ -406,11 +495,31 @@ export function AppStateProvider({ children }) {
       if (screen === 'search') {
         setSearchDraft(searchQuery);
       }
-      if (screen === 'list-room' && listWizard.publishedListingId) {
-        setListWizard(createFreshListWizard());
+      if (screen === 'list-room') {
+        if (listWizard.publishedListingId) {
+          setListWizard(createFreshListWizard(activeLocationRef.current));
+        } else if (listWizard.approxLat == null && activeLocationRef.current) {
+          setListWizard((prev) => ({
+            ...prev,
+            city: prev.city || activeLocationRef.current.city || '',
+            locality: prev.locality || activeLocationRef.current.locality || '',
+            approxLat: activeLocationRef.current.lat,
+            approxLng: activeLocationRef.current.lng,
+          }));
+        }
       }
-      if (screen === 'list-mess' && messWizard.publishedMessId) {
-        setMessWizard(createFreshMessWizard());
+      if (screen === 'list-mess') {
+        if (messWizard.publishedMessId) {
+          setMessWizard(createFreshMessWizard(activeLocationRef.current));
+        } else if (messWizard.approxLat == null && activeLocationRef.current) {
+          setMessWizard((prev) => ({
+            ...prev,
+            city: prev.city || activeLocationRef.current.city || '',
+            locality: prev.locality || activeLocationRef.current.locality || '',
+            approxLat: activeLocationRef.current.lat,
+            approxLng: activeLocationRef.current.lng,
+          }));
+        }
       }
       setActiveScreen(screen);
       if (typeof window !== 'undefined' && SCREEN_TO_PATH[screen]) {
@@ -425,7 +534,14 @@ export function AppStateProvider({ children }) {
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [filters, searchQuery, listWizard.publishedListingId, messWizard.publishedMessId]
+    [
+      filters,
+      searchQuery,
+      listWizard.publishedListingId,
+      listWizard.approxLat,
+      messWizard.publishedMessId,
+      messWizard.approxLat,
+    ]
   );
 
   const navigateBack = useCallback(() => {
@@ -478,22 +594,52 @@ export function AppStateProvider({ children }) {
   // Data Refresh Helpers (Phase 3, 4, 5, 6)
   // ============================================================================
 
-  const refreshHomeFeed = useCallback(async (targetCity, targetCategory) => {
+  const refreshHomeFeed = useCallback(async (targetLocOrCity, targetCategory) => {
     const reqId = ++homeReqIdRef.current;
+    const locObj =
+      targetLocOrCity && typeof targetLocOrCity === 'object'
+        ? targetLocOrCity
+        : activeLocationRef.current;
+    const cityStr =
+      typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
+        ? targetLocOrCity.trim()
+        : locObj?.city || null;
+    const userLat = locObj && typeof locObj.lat === 'number' ? locObj.lat : null;
+    const userLng = locObj && typeof locObj.lng === 'number' ? locObj.lng : null;
+
+    if (!cityStr && (userLat == null || userLng == null)) {
+      setHomeLoading(false);
+      setHomeHasLoaded(true);
+      setHomeError(null);
+      setHomeFeedData({
+        city: null,
+        within3KmCount: 0,
+        totalActiveCount: 0,
+        exploreNearYou: [],
+        popularListings: [],
+        recentlyAdded: [],
+      });
+      setListings([]);
+      return;
+    }
+
     setHomeLoading(true);
     setHomeError(null);
     try {
-      const feed = await api.fetchHomeFeed(
-        targetCity || cityRef.current,
-        mapCategoryToApi(targetCategory ?? 'All')
-      );
+      const feed = await api.fetchHomeFeed({
+        city: cityStr,
+        userLat,
+        userLng,
+        radiusKm: userLat != null && userLng != null ? 20 : null,
+        category: mapCategoryToApi(targetCategory ?? 'All'),
+      });
       if (reqId !== homeReqIdRef.current) return;
       const explore = (feed.exploreNearYou || []).map((r) => mapRoomToUi(r, 'card'));
       const popular = (feed.popularListings || []).map((r) => mapRoomToUi(r, 'card'));
       const recent = (feed.recentlyAdded || []).map((r) => mapRoomToUi(r, 'card'));
 
       setHomeFeedData({
-        city: feed.city,
+        city: feed.city ?? cityStr ?? locObj?.label ?? null,
         within3KmCount: feed.within3KmCount,
         totalActiveCount: feed.totalActiveCount,
         exploreNearYou: explore,
@@ -522,7 +668,7 @@ export function AppStateProvider({ children }) {
       }
     } catch (err) {
       if (reqId !== homeReqIdRef.current) return;
-      setHomeError(err instanceof Error ? err.message : 'Could not load rooms for this city.');
+      setHomeError(err instanceof Error ? err.message : 'Could not load rooms for your area.');
       setHomeHasLoaded(true);
     } finally {
       if (reqId === homeReqIdRef.current) {
@@ -554,11 +700,19 @@ export function AppStateProvider({ children }) {
   }, []);
 
   const refreshPopularAreas = useCallback(async (targetCity) => {
+    const resolvedCity = (targetCity ?? activeLocationRef.current?.city ?? '').trim();
+    if (!resolvedCity) {
+      setPopularAreas([]);
+      setAreasLoading(false);
+      setAreasHasLoaded(true);
+      setAreasError(null);
+      return;
+    }
     const reqId = ++areasReqIdRef.current;
     setAreasLoading(true);
     setAreasError(null);
     try {
-      const areas = await api.fetchPopularAreas(targetCity || cityRef.current);
+      const areas = await api.fetchPopularAreas(resolvedCity);
       if (reqId !== areasReqIdRef.current) return;
       if (Array.isArray(areas)) setPopularAreas(areas);
       setAreasHasLoaded(true);
@@ -573,15 +727,41 @@ export function AppStateProvider({ children }) {
     }
   }, []);
 
-  const refreshMesses = useCallback(async (targetCity, queryText, dietLabel) => {
+  const refreshMesses = useCallback(async (targetLocOrCity, queryText, dietLabel, coordOpts = null) => {
     const reqId = ++messReqIdRef.current;
+    const cleanQuery = (queryText || '').trim();
+    const locObj =
+      targetLocOrCity && typeof targetLocOrCity === 'object'
+        ? targetLocOrCity
+        : activeLocationRef.current;
+    const cityStr =
+      typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
+        ? targetLocOrCity.trim()
+        : locObj?.city || null;
+    const searchLat =
+      coordOpts?.lat ?? (cleanQuery ? null : locObj?.lat ?? null);
+    const searchLng =
+      coordOpts?.lng ?? (cleanQuery ? null : locObj?.lng ?? null);
+    const hasCoords = typeof searchLat === 'number' && typeof searchLng === 'number';
+
+    if (!cleanQuery && !cityStr && !hasCoords) {
+      setMessLoading(false);
+      setMessHasLoaded(true);
+      setMessError(null);
+      setMesses([]);
+      return;
+    }
+
     setMessLoading(true);
     setMessError(null);
     try {
       const list = await api.searchMesses({
-        city: queryText ? null : (targetCity || cityRef.current),
-        query: queryText || null,
+        city: cleanQuery || hasCoords ? null : cityStr,
+        query: cleanQuery || null,
         dietType: mapDietToApi(dietLabel || 'All'),
+        searchLat: hasCoords ? searchLat : null,
+        searchLng: hasCoords ? searchLng : null,
+        radiusKm: hasCoords ? (coordOpts?.radiusKm ?? 20) : null,
       });
       if (reqId !== messReqIdRef.current) return;
       setMesses(list.map(mapMessToUi));
@@ -875,7 +1055,7 @@ export function AppStateProvider({ children }) {
     });
   }, [handleLocalSessionClear, openAuth, refreshAuthenticatedData, refreshHomeFeed, showToast, triggerPushNotification]);
 
-  // App Boot: verify `me` (with skipUnauthenticatedHandler: true), load supportedCities, GPS fallback, public feed
+  // App Boot: verify `me`, load supportedCities, and run Location-First boot (Zero Default City)
   useEffect(() => {
     let cancelled = false;
 
@@ -883,9 +1063,18 @@ export function AppStateProvider({ children }) {
       try {
         setLoadProgress(0.2);
 
-        // 1. Validate stored JWT on boot if present
+        const cachedLoc = readCachedLocation();
         const token = getAccessToken();
-        if (token) {
+
+        // 1. Validate stored JWT + load supportedCities + auth data in parallel
+        const authTask = (async () => {
+          if (!token) {
+            if (!cancelled) {
+              setIsAuthLoading(false);
+              setAuthHydrated(true);
+            }
+            return;
+          }
           setIsAuthLoading(true);
           try {
             const me = await api.fetchMe(true);
@@ -896,7 +1085,11 @@ export function AppStateProvider({ children }) {
               stompManager.connect();
             }
           } catch (err) {
-            if (!cancelled && err instanceof ApiError && (err.errorCode === 'UNAUTHENTICATED' || err.errorCode === 'NOT_FOUND')) {
+            if (
+              !cancelled &&
+              err instanceof ApiError &&
+              (err.errorCode === 'UNAUTHENTICATED' || err.errorCode === 'NOT_FOUND')
+            ) {
               handleLocalSessionClear('LOGOUT', false);
             }
           } finally {
@@ -905,21 +1098,85 @@ export function AppStateProvider({ children }) {
               setAuthHydrated(true);
             }
           }
-        } else if (!cancelled) {
-          setIsAuthLoading(false);
-          setAuthHydrated(true);
-        }
+        })();
 
         setLoadProgress(0.5);
 
-        // 2. Fetch supportedCities + public HomeFeed + Messes + Popular Areas
-        await Promise.allSettled([
-          refreshSupportedCities(),
-          refreshHomeFeed(cityRef.current, 'All'),
-          refreshPopularAreas(cityRef.current),
-          refreshMesses(cityRef.current, null, 'All'),
-          refreshAuthenticatedData(),
-        ]);
+        if (cachedLoc) {
+          // Returning user: paint cached location immediately (zero GPS wait)
+          setLocationStatus('READY');
+          locationStore.setActiveLocation(cachedLoc, 'READY');
+          await Promise.allSettled([
+            authTask,
+            refreshSupportedCities(),
+            refreshHomeFeed(cachedLoc, 'All'),
+            refreshPopularAreas(cachedLoc.city),
+            refreshMesses(cachedLoc, null, 'All'),
+            refreshAuthenticatedData(),
+          ]);
+
+          // Silent background GPS refresh when cached mode === 'GPS' (only update if moved > 2 km)
+          if (cachedLoc.mode === 'GPS' && !cancelled) {
+            requestBrowserCoords(8000)
+              .then(async (coords) => {
+                if (cancelled) return;
+                if (distanceKm(cachedLoc.lat, cachedLoc.lng, coords.lat, coords.lng) > 2) {
+                  let resolved = null;
+                  try {
+                    resolved = await reverseGeocode(coords.lat, coords.lng);
+                  } catch {
+                    // ignore reverseGeocode error
+                  }
+                  if (cancelled) return;
+                  const nextLoc = {
+                    label:
+                      resolved?.locality?.trim() ||
+                      resolved?.city?.trim() ||
+                      resolved?.formattedAddress?.trim() ||
+                      'Current Location',
+                    locality: resolved?.locality ?? null,
+                    city: resolved?.city ?? null,
+                    lat: resolved?.lat ?? coords.lat,
+                    lng: resolved?.lng ?? coords.lng,
+                    mode: 'GPS',
+                    updatedAt: Date.now(),
+                  };
+                  applyActiveLocation(nextLoc, { bumpCamera: true });
+                }
+              })
+              .catch(() => {});
+          }
+        } else {
+          // First visit: request GPS; if denied/unavailable/timed out, enter NEEDS_LOCATION (no default city)
+          const gpsTask = (async () => {
+            try {
+              const gpsLoc = await resolveGpsActiveLocation();
+              if (cancelled) return;
+              applyActiveLocation(gpsLoc, { bumpCamera: true });
+              await Promise.allSettled([
+                refreshHomeFeed(gpsLoc, 'All'),
+                refreshPopularAreas(gpsLoc.city),
+                refreshMesses(gpsLoc, null, 'All'),
+              ]);
+            } catch {
+              if (cancelled) return;
+              applyActiveLocation(null, { bumpCamera: false });
+              setHomeLoading(false);
+              setHomeHasLoaded(true);
+              setAreasLoading(false);
+              setAreasHasLoaded(true);
+              setMessLoading(false);
+              setMessHasLoaded(true);
+            }
+          })();
+
+          await Promise.allSettled([
+            authTask,
+            refreshSupportedCities(),
+            refreshAuthenticatedData(),
+            gpsTask,
+          ]);
+        }
 
         setLoadProgress(0.95);
       } finally {
@@ -936,15 +1193,23 @@ export function AppStateProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [handleLocalSessionClear, refreshAuthenticatedData, refreshHomeFeed, refreshMesses, refreshPopularAreas, refreshSupportedCities]);
+  }, [
+    applyActiveLocation,
+    handleLocalSessionClear,
+    refreshAuthenticatedData,
+    refreshHomeFeed,
+    refreshMesses,
+    refreshPopularAreas,
+    refreshSupportedCities,
+  ]);
 
-  // Refetch HomeFeed & PopularAreas when city or homeCategory changes
+  // Refetch HomeFeed, PopularAreas & Messes when activeLocation or homeCategory changes
   useEffect(() => {
     if (isInitialLoading) return;
-    refreshHomeFeed(city, homeCategory);
-    refreshPopularAreas(city);
-    refreshMesses(city, messSearchDraft, messDietFilter);
-  }, [city, homeCategory]); // eslint-disable-line react-hooks/exhaustive-deps
+    refreshHomeFeed(activeLocation, homeCategory);
+    refreshPopularAreas(activeLocation?.city);
+    refreshMesses(activeLocation, messSearchDraft, messDietFilter);
+  }, [activeLocation, homeCategory]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Browser popstate listener
   useEffect(() => {
@@ -960,7 +1225,14 @@ export function AppStateProvider({ children }) {
   // ============================================================================
 
   const runRoomSearch = useCallback(
-    async ({ query = searchQuery, cat = resultsCategory, activeFilters = filters, sort = sortBy, offset = 0 } = {}) => {
+    async ({
+      query = searchQuery,
+      coords = searchCoordsRef.current,
+      cat = resultsCategory,
+      activeFilters = filters,
+      sort = sortBy,
+      offset = 0,
+    } = {}) => {
       const reqId = ++searchReqIdRef.current;
       const isLoadMore = offset > 0;
       if (isLoadMore) {
@@ -971,9 +1243,24 @@ export function AppStateProvider({ children }) {
       setSearchError(null);
       try {
         const cleanQuery = (query || '').trim();
+        const activeLoc = activeLocationRef.current;
+        const effectiveCoords =
+          coords && typeof coords.lat === 'number' && typeof coords.lng === 'number'
+            ? coords
+            : !cleanQuery && activeLoc && typeof activeLoc.lat === 'number' && typeof activeLoc.lng === 'number'
+              ? { lat: activeLoc.lat, lng: activeLoc.lng, radiusKm: 20 }
+              : null;
+
         const input = {
-          city: cleanQuery ? null : cityRef.current,
-          query: cleanQuery || null,
+          city: effectiveCoords || cleanQuery ? null : cityRef.current || null,
+          query: effectiveCoords ? null : cleanQuery || null,
+          searchLat: effectiveCoords ? effectiveCoords.lat : null,
+          searchLng: effectiveCoords ? effectiveCoords.lng : null,
+          radiusKm: effectiveCoords
+            ? (activeFilters.maxDistance && activeFilters.maxDistance !== 'Any'
+                ? Number(activeFilters.maxDistance)
+                : effectiveCoords.radiusKm ?? 20)
+            : null,
           category: mapCategoryToApi(cat),
           maxMonthlyRent: activeFilters.maxBudget < 16000 ? activeFilters.maxBudget : null,
           maxSecurityDeposit: activeFilters.maxDeposit < 50000 ? activeFilters.maxDeposit : null,
@@ -983,14 +1270,19 @@ export function AppStateProvider({ children }) {
               ? activeFilters.roomTypes.map(mapRoomTypeToApi)
               : null,
           preferredFor:
-            activeFilters.gender && activeFilters.gender !== 'Any'
-              ? mapPreferredForToApi(activeFilters.gender)
-              : null,
+            activeFilters.preferredFor && activeFilters.preferredFor !== 'Any'
+              ? mapPreferredForToApi(activeFilters.preferredFor)
+              : activeFilters.gender && activeFilters.gender !== 'Any'
+                ? mapPreferredForToApi(activeFilters.gender)
+                : null,
           furnishing:
             activeFilters.furnishing && activeFilters.furnishing.length === 1
               ? mapFurnishingToApi(activeFilters.furnishing[0])
               : null,
-          maxDistanceKm: activeFilters.maxDistance < 10 ? activeFilters.maxDistance : null,
+          maxDistanceKm:
+            activeFilters.maxDistance && activeFilters.maxDistance !== 'Any'
+              ? Number(activeFilters.maxDistance)
+              : null,
           amenities:
             activeFilters.amenities && activeFilters.amenities.length > 0
               ? activeFilters.amenities
@@ -1013,7 +1305,7 @@ export function AppStateProvider({ children }) {
           setSearchResults((prev) => [...prev, ...mapped]);
         }
         setSearchHasLoaded(true);
-        if (getAccessToken() && cleanQuery) {
+        if (getAccessToken() && cleanQuery && !effectiveCoords) {
           api.fetchRecentSearches().then(setRecentSearches).catch(() => {});
         }
       } catch (err) {
@@ -1037,6 +1329,7 @@ export function AppStateProvider({ children }) {
       const clean = (rawQuery || '').trim();
       setSearchQuery(clean);
       setSearchDraft(clean);
+      setSearchCoords(null);
       const nextCat = (presets && presets.category) || 'All';
       setResultsCategory(nextCat);
       const nextFilters = presets
@@ -1048,9 +1341,48 @@ export function AppStateProvider({ children }) {
         : filters;
       if (presets) setFilters(nextFilters);
       navigateTo('results');
-      runRoomSearch({ query: clean, cat: nextCat, activeFilters: nextFilters, sort: sortBy, offset: 0 });
+      runRoomSearch({
+        query: clean,
+        coords: null,
+        cat: nextCat,
+        activeFilters: nextFilters,
+        sort: sortBy,
+        offset: 0,
+      });
     },
     [filters, navigateTo, runRoomSearch, sortBy]
+  );
+
+  const executePlaceSearch = useCallback(
+    (suggestion, presets = null) => {
+      if (!suggestion) return;
+      const loc = selectPlaceSuggestion(suggestion, { bumpCamera: true });
+      const label = suggestion.title || loc?.label || '';
+      const coords = { lat: suggestion.lat, lng: suggestion.lng, radiusKm: 20 };
+      setSearchQuery(label);
+      setSearchDraft(label);
+      setSearchCoords(coords);
+      const nextCat = (presets && presets.category) || 'All';
+      setResultsCategory(nextCat);
+      const nextFilters = presets
+        ? {
+            ...createDefaultFilters(),
+            maxBudget: presets.maxBudget || 16000,
+            verifiedOnly: Boolean(presets.verifiedOnly),
+          }
+        : filters;
+      if (presets) setFilters(nextFilters);
+      navigateTo('results');
+      runRoomSearch({
+        query: '',
+        coords,
+        cat: nextCat,
+        activeFilters: nextFilters,
+        sort: sortBy,
+        offset: 0,
+      });
+    },
+    [filters, navigateTo, runRoomSearch, selectPlaceSuggestion, sortBy]
   );
 
   const openDetail = useCallback(
@@ -1109,8 +1441,91 @@ export function AppStateProvider({ children }) {
     [navigateTo, showToast]
   );
 
+  const refreshViewportMap = useCallback(
+    async (bounds = mapViewportBoundsRef.current, layerMode = mapLayerModeRef.current) => {
+      if (!bounds) return;
+      const reqId = ++mapReqIdRef.current;
+      setMapViewportBounds(bounds);
+      setMapLoading(true);
+      setMapError(null);
+      try {
+        const wantRooms = layerMode === 'ROOMS' || layerMode === 'BOTH';
+        const wantMesses = layerMode === 'MESSES' || layerMode === 'BOTH';
+        const roomFilterInput = {
+          maxMonthlyRent: filters.maxBudget < 16000 ? filters.maxBudget : null,
+          roomTypes:
+            filters.roomTypes && filters.roomTypes.length > 0
+              ? filters.roomTypes.map(mapRoomTypeToApi)
+              : null,
+          preferredFor:
+            filters.preferredFor && filters.preferredFor !== 'Any'
+              ? mapPreferredForToApi(filters.preferredFor)
+              : null,
+          furnishing:
+            filters.furnishing && filters.furnishing.length === 1
+              ? mapFurnishingToApi(filters.furnishing[0])
+              : null,
+          amenities:
+            filters.amenities && filters.amenities.length > 0 ? filters.amenities : null,
+          verifiedOnly: filters.verifiedOnly ? true : null,
+          availableOnly: true,
+        };
+        const hasAnyFilter =
+          roomFilterInput.maxMonthlyRent != null ||
+          roomFilterInput.roomTypes != null ||
+          roomFilterInput.preferredFor != null ||
+          roomFilterInput.furnishing != null ||
+          roomFilterInput.amenities != null ||
+          roomFilterInput.verifiedOnly != null;
+
+        const [roomsRes, messesRes] = await Promise.allSettled([
+          wantRooms
+            ? api.fetchMapRooms({
+                city: cityRef.current || null,
+                bounds,
+                filters: hasAnyFilter ? roomFilterInput : null,
+              })
+            : Promise.resolve([]),
+          wantMesses ? api.fetchMapMesses(bounds) : Promise.resolve([]),
+        ]);
+
+        if (reqId !== mapReqIdRef.current) return;
+
+        const nextRooms =
+          roomsRes.status === 'fulfilled' ? roomsRes.value.map(mapMapPinToUi) : [];
+        const nextMesses =
+          messesRes.status === 'fulfilled' ? messesRes.value.map(mapMapMessPinToUi) : [];
+
+        if (roomsRes.status === 'rejected' && messesRes.status === 'rejected') {
+          setMapError('Could not load map listings for this area.');
+        }
+
+        if (wantRooms) setMapPins(nextRooms);
+        else setMapPins([]);
+
+        if (wantMesses) setMapMessPins(nextMesses);
+        else setMapMessPins([]);
+
+        setMapHasLoaded(true);
+      } catch (err) {
+        if (reqId !== mapReqIdRef.current) return;
+        setMapError(err instanceof Error ? err.message : 'Could not load map listings.');
+        setMapHasLoaded(true);
+      } finally {
+        if (reqId === mapReqIdRef.current) {
+          setMapLoading(false);
+        }
+      }
+    },
+    [filters]
+  );
+
   const refreshMapPins = useCallback(
     async (radiusKm = mapRadius) => {
+      if (mapViewportBoundsRef.current) {
+        return refreshViewportMap(mapViewportBoundsRef.current, mapLayerModeRef.current);
+      }
+      if (!cityRef.current) return;
       const reqId = ++mapReqIdRef.current;
       setMapLoading(true);
       setMapError(null);
@@ -1120,9 +1535,6 @@ export function AppStateProvider({ children }) {
         const mapped = pins.map(mapMapPinToUi);
         setMapPins(mapped);
         setMapHasLoaded(true);
-        if (mapped.length > 0) {
-          setMapSelectedId((prev) => (mapped.some((m) => m.id === prev) ? prev : mapped[0].id));
-        }
       } catch (err) {
         if (reqId !== mapReqIdRef.current) return;
         setMapError(err instanceof Error ? err.message : 'Could not load nearby map listings.');
@@ -1133,7 +1545,7 @@ export function AppStateProvider({ children }) {
         }
       }
     },
-    [mapRadius]
+    [mapRadius, refreshViewportMap]
   );
 
   const toggleSave = useCallback(
@@ -1466,16 +1878,30 @@ export function AppStateProvider({ children }) {
   const publishRoomListing = useCallback(async () => {
     if (!requireAuth('post a room')) return;
     const w = listWizard;
+    const resolvedCity = (w.city || cityRef.current || '').trim();
+    const resolvedLocality = (w.locality || '').trim();
+    const latNum = Number(w.approxLat);
+    const lngNum = Number(w.approxLng);
+
+    if (!isWithinIndiaBounds(latNum, lngNum)) {
+      showToast('Please pin your listing location on the map within India.');
+      return;
+    }
+    if (!resolvedCity || !resolvedLocality) {
+      showToast('Please enter both City and Locality using the map pin picker.');
+      return;
+    }
+
     try {
       const created = await runWithLoader(async () => {
         const input = {
           isOwner: Boolean(w.isOwner),
           electricityBillToken: w.isOwner ? w.electricityBillToken : null,
-          title: w.title.trim() || `${w.locality} ${w.roomType} Stay`,
+          title: w.title.trim() || `${resolvedLocality} ${w.roomType} Stay`,
           category: mapCategoryToApi(w.category),
           roomType: mapRoomTypeToApi(w.roomType),
-          city: cityRef.current,
-          locality: w.locality,
+          city: resolvedCity,
+          locality: resolvedLocality,
           nearCollege: w.nearCollege?.trim() || null,
           pricingMode: w.pricingMode || 'PER_HEAD',
           totalMonthlyRent:
@@ -1490,13 +1916,13 @@ export function AppStateProvider({ children }) {
           preferredFor: mapPreferredForToApi(w.gender),
           furnishing: mapFurnishingToApi(w.furnishing),
           amenities: [...w.amenities],
-          landmarks: [`Near ${w.locality}`],
+          landmarks: [`Near ${resolvedLocality}`],
           houseRules: ['Zero brokerage direct listing'],
           availableFrom: w.availableFrom || new Date().toISOString().slice(0, 10),
           minRentalMonths: Number(w.minRentalMonths) || 6,
-          approxLat: Number(w.approxLat) || 17.6805,
-          approxLng: Number(w.approxLng) || 74.0183,
-          exactAddress: w.exactAddress.trim() || `${w.locality}, ${cityRef.current}`,
+          approxLat: latNum,
+          approxLng: lngNum,
+          exactAddress: w.exactAddress.trim() || `${resolvedLocality}, ${resolvedCity}`,
           photos: w.photos.map((p, idx) => ({
             imageUrl: p.url,
             label: p.label || `Photo ${idx + 1}`,
@@ -1509,7 +1935,7 @@ export function AppStateProvider({ children }) {
 
       setListWizard((prev) => ({ ...prev, publishedListingId: created.id }));
       await Promise.allSettled([
-        refreshHomeFeed(cityRef.current, homeCategory),
+        refreshHomeFeed(activeLocationRef.current || resolvedCity, homeCategory),
         refreshAuthenticatedData(),
       ]);
     } catch (err) {
@@ -1528,6 +1954,18 @@ export function AppStateProvider({ children }) {
       showToast('Please enter the mess name');
       return;
     }
+    const resolvedCity = (mw.city || cityRef.current || '').trim();
+    const resolvedLocality = (mw.locality || '').trim();
+    const latNum = Number(mw.approxLat);
+    const lngNum = Number(mw.approxLng);
+    if (!isWithinIndiaBounds(latNum, lngNum)) {
+      showToast('Please pin your mess location on the map within India.');
+      return;
+    }
+    if (!resolvedCity || !resolvedLocality) {
+      showToast('Please select City and Locality using the map pin picker.');
+      return;
+    }
     if (mw.photos.length === 0) {
       showToast('Add at least 1 meal photo to post');
       return;
@@ -1537,8 +1975,8 @@ export function AppStateProvider({ children }) {
       const created = await runWithLoader(async () => {
         const input = {
           name: mw.name.trim(),
-          city: cityRef.current,
-          locality: mw.locality,
+          city: resolvedCity,
+          locality: resolvedLocality,
           dietType: mapDietToApi(mw.diet),
           timings: mw.timings.trim(),
           dailyRate: Number(mw.dailyRate) || 85,
@@ -1547,6 +1985,8 @@ export function AppStateProvider({ children }) {
           menuHighlight: mw.menuHighlight.trim() || 'Fresh daily thali & monthly tiffin available',
           subscriptionDetails: mw.subscriptionDetails?.trim() || null,
           contactPhone: mw.contactPhone?.trim() || null,
+          approxLat: latNum,
+          approxLng: lngNum,
           photos: mw.photos.map((p, idx) => ({
             imageUrl: p.url,
             label: p.label || `Meal ${idx + 1}`,
@@ -1559,7 +1999,7 @@ export function AppStateProvider({ children }) {
 
       setMessWizard((prev) => ({ ...prev, publishedMessId: created.id }));
       await Promise.allSettled([
-        refreshMesses(cityRef.current, messSearchDraft, messDietFilter),
+        refreshMesses(activeLocationRef.current || resolvedCity, messSearchDraft, messDietFilter),
         refreshAuthenticatedData(),
       ]);
     } catch (err) {
@@ -1616,6 +2056,11 @@ export function AppStateProvider({ children }) {
 
   const value = {
     activeScreen,
+    activeLocation,
+    locationStatus,
+    locationLabel,
+    selectPlaceSuggestion,
+    detectCurrentLocation,
     city,
     setCity,
     supportedCities,
@@ -1662,9 +2107,17 @@ export function AppStateProvider({ children }) {
     setDetailSlide,
     mapRadius,
     setMapRadius,
+    mapLayerMode,
+    setMapLayerMode,
     mapPins,
+    mapMessPins,
+    mapViewportBounds,
+    setMapViewportBounds,
+    mapCameraKey,
     mapSelectedId,
     setMapSelectedId,
+    mapSelectedKind,
+    setMapSelectedKind,
     hoverPeek,
     setHoverPeek,
     ratingModal,
@@ -1763,9 +2216,11 @@ export function AppStateProvider({ children }) {
     refreshPopularAreas,
     refreshMesses,
     refreshMapPins,
+    refreshViewportMap,
     refreshAuthenticatedData,
     runRoomSearch,
     executeSearch,
+    executePlaceSearch,
     openDetail,
     toggleSave,
     openRating,

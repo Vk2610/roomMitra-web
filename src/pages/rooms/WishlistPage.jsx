@@ -50,7 +50,7 @@ export function WishlistPage() {
               {isInitialLoading ? (
                 <Skeleton width={128} height={13} radius={4} className="mt-1" />
               ) : (
-                `${saved.length} saved stays in ${city}`
+                `${saved.length} saved stays${city ? ` in ${city}` : ''}`
               )}
             </p>
           </div>

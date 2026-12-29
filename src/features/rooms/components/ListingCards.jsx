@@ -97,7 +97,7 @@ function DiscoveryCard({ item, compact = false, showFurnishing = true, isPreview
       </div>
       {!compact && (
         <p>
-          {item.locality}, {city} · {item.distance} km
+          {[item.locality, item.city || city].filter(Boolean).join(', ')} · {item.distance} km
         </p>
       )}
       <p>{details.filter(Boolean).join(' · ')}</p>

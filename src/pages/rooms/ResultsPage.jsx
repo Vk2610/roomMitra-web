@@ -15,6 +15,7 @@ import {
 
 export function ResultsPage() {
   const {
+    locationLabel,
     city,
     searchResults,
     searchTotalCount,
@@ -34,7 +35,7 @@ export function ResultsPage() {
     navigateBack,
   } = useAppState();
 
-  const areaLabel = searchQuery || `All ${city}`;
+  const areaLabel = searchQuery || locationLabel || (city ? `All ${city}` : 'Nearby Areas');
 
   const results = searchResults;
   const isInitialLoading = Boolean(searchLoading && (!searchHasLoaded || results.length === 0));

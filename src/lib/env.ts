@@ -2,7 +2,8 @@ const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:808
 
 export const API_BASE_URL: string = RAW_API_BASE.replace(/\/+$/, '') || 'http://localhost:8080';
 
-export const GRAPHQL_ENDPOINT: string = `${API_BASE_URL}/graphql`;
+const EXPLICIT_GRAPHQL_URL = (import.meta.env.VITE_GRAPHQL_URL || '').trim();
+export const GRAPHQL_ENDPOINT: string = EXPLICIT_GRAPHQL_URL || `${API_BASE_URL}/graphql`;
 
 export function deriveWsUrl(httpBaseUrl: string): string {
   const explicit = (import.meta.env.VITE_WS_URL || '').trim();
@@ -22,3 +23,7 @@ export function deriveWsUrl(httpBaseUrl: string): string {
 }
 
 export const WS_URL: string = deriveWsUrl(API_BASE_URL);
+
+export const MAP_STYLE_URL: string =
+  (import.meta.env.VITE_MAP_STYLE_URL || '').trim() ||
+  'https://tiles.openfreemap.org/styles/liberty';

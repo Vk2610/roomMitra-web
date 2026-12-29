@@ -1,23 +1,22 @@
-import { ArrowLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
-import { useAppState } from '../../store/AppStateContext';
-import * as api from '../../features/rooms/api/roomApi';
-import { searchOsmPlaces } from '../../lib/geo';
+import { ArrowLeft, ChevronRight, Clock, Search } from 'lucide-react';
+import React, { useState } from 'react';
+import { AddressAutocomplete } from '../../components/geo/AddressAutocomplete';
 import { ErrorState, SkeletonList } from '../../components/ui/skeleton';
+import * as api from '../../features/rooms/api/roomApi';
+import { useAppState } from '../../store/AppStateContext';
 
 export function SearchPage() {
   const {
+    activeLocation,
+    locationLabel,
     city,
+    detectCurrentLocation,
     popularAreas,
     supportedCities,
     areasLoading,
     areasHasLoaded,
     areasError,
-    citiesLoading,
-    citiesHasLoaded,
-    citiesError,
     refreshPopularAreas,
-    refreshSupportedCities,
     searchDraft,
     setSearchDraft,
     recentSearches,
@@ -25,56 +24,40 @@ export function SearchPage() {
     user,
     navigateBack,
     executeSearch,
+    executePlaceSearch,
+    showToast,
   } = useAppState();
 
-  const q = (searchDraft || '').trim().toLowerCase();
-  const cityMatches = (supportedCities || []).filter((c) => c.name.toLowerCase().includes(q));
-  const [osmCityMatches, setOsmCityMatches] = useState([]);
+  const [locating, setLocating] = useState(false);
 
-  useEffect(() => {
-    const clean = (searchDraft || '').trim();
-    if (clean.length < 3) {
-      setOsmCityMatches([]);
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const results = await searchOsmPlaces(clean, {
-          citiesOnly: true,
-          limit: 5,
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) {
-          setOsmCityMatches(results);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setOsmCityMatches([]);
-        }
-      }
-    }, 380);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchDraft]);
-
-  const isAreaListLoading = q
-    ? Boolean(citiesLoading && !citiesHasLoaded && cityMatches.length === 0)
-    : Boolean(areasLoading && !areasHasLoaded && popularAreas.length === 0);
-  const supportedNamesLower = new Set(cityMatches.map((c) => c.name.trim().toLowerCase()));
-  const hybridCityMatches = [
-    ...cityMatches,
-    ...osmCityMatches.filter((m) => !supportedNamesLower.has(m.name.trim().toLowerCase())),
-  ];
-  const displayItems = q ? hybridCityMatches : popularAreas;
+  const isAreaListLoading = Boolean(areasLoading && !areasHasLoaded && popularAreas.length === 0);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     executeSearch(searchDraft);
+  };
+
+  const handleGpsJump = async () => {
+    setLocating(true);
+    try {
+      const loc = await detectCurrentLocation();
+      executePlaceSearch({
+        placeId: 'gps-current',
+        title: loc.label,
+        subtitle: loc.city || '',
+        locality: loc.locality,
+        city: loc.city,
+        state: null,
+        lat: loc.lat,
+        lng: loc.lng,
+        source: 'LOCAL_AREA',
+        activeListingCount: null,
+      });
+    } catch {
+      showToast('Location permission denied — type an area to search');
+    } finally {
+      setLocating(false);
+    }
   };
 
   return (
@@ -93,31 +76,26 @@ export function SearchPage() {
 
           <form
             onSubmit={handleSubmit}
-            className="flex-1 min-w-0 h-12 sm:h-[52px] rounded-lg bg-white border border-brand pl-4 pr-2 flex items-center gap-2.5"
+            className="flex-1 min-w-0 h-12 sm:h-[52px] rounded-lg bg-white border border-brand pl-3 pr-2 flex items-center gap-2 overflow-visible"
           >
             <span className="text-gray-700 shrink-0">
               <Search size={18} />
             </span>
-            <input
-              type="text"
-              aria-label="Search by city"
+            <AddressAutocomplete
               autoFocus
+              showIcon={false}
               value={searchDraft}
-              onChange={(e) => setSearchDraft(e.target.value)}
-              placeholder="Search by city (e.g. Satara, Pune, Solapur)…"
-              className="flex-1 min-w-0 bg-transparent text-[14.5px] font-medium text-gray-900 placeholder-gray-400 focus:outline-none"
-              autoComplete="off"
+              onValueChange={setSearchDraft}
+              nearLat={activeLocation?.lat ?? null}
+              nearLng={activeLocation?.lng ?? null}
+              placeholder="Search area, college, or city (e.g. Pimpri-Chinchwad, Wakad, Pune)…"
+              ariaLabel="Search area, college, or city"
+              onSelect={(place) => executePlaceSearch(place)}
+              onFreeTextSubmit={(raw) => executeSearch(raw)}
+              onUseCurrentLocation={handleGpsJump}
+              locating={locating}
+              inputClassName="w-full h-10 bg-transparent text-[14.5px] font-medium text-gray-900 placeholder-gray-400 focus:outline-none pr-8"
             />
-            {searchDraft && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchDraft('')}
-                className="w-7 h-7 rounded-lg bg-gray-200 text-gray-700 flex items-center justify-center shrink-0"
-              >
-                <X size={16} />
-              </button>
-            )}
             <button
               type="submit"
               className="h-9 sm:h-10 px-5 rounded-lg bg-brand text-white text-[13.5px] font-semibold shrink-0 hover:bg-brand-hover"
@@ -135,17 +113,10 @@ export function SearchPage() {
           <div className="shortcut-list">
             <button
               type="button"
-              onClick={() => executeSearch('YCIS College')}
+              onClick={handleGpsJump}
               className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
             >
-              Near YCIS College
-            </button>
-            <button
-              type="button"
-              onClick={() => executeSearch('Yashoda Technical Campus')}
-              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
-            >
-              Near Yashoda Campus
+              Use my current location (GPS)
             </button>
             <button
               type="button"
@@ -161,6 +132,13 @@ export function SearchPage() {
             >
               Verified PGs
             </button>
+            <button
+              type="button"
+              onClick={() => executeSearch('', { category: 'Flat' })}
+              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
+            >
+              1 BHK &amp; 2 BHK Flats
+            </button>
           </div>
         </div>
 
@@ -168,62 +146,70 @@ export function SearchPage() {
         <div>
           <div className="flex items-center justify-between mb-3">
             <p className="text-[12px] font-bold uppercase tracking-wider text-gray-500">
-              Popular Areas in {city}
+              {city ? `Popular Areas in ${city}` : 'Active Cities & Areas'}
             </p>
-            <button
-              type="button"
-              onClick={() => executeSearch('')}
-              className="text-[13.5px] font-semibold text-gray-600 underline hover:text-gray-900"
-            >
-              All {city}
-            </button>
+            {(locationLabel || city) && (
+              <button
+                type="button"
+                onClick={() => executeSearch('')}
+                className="text-[13.5px] font-semibold text-gray-600 underline hover:text-gray-900"
+              >
+                All nearby
+              </button>
+            )}
           </div>
           <div className="grid" aria-busy={isAreaListLoading || undefined}>
             {isAreaListLoading ? (
               <SkeletonList variant="area-row" count={5} />
-            ) : q && citiesError && supportedCities.length === 0 ? (
-              <ErrorState
-                compact
-                title="Could not load cities"
-                message={citiesError}
-                onRetry={refreshSupportedCities}
-              />
-            ) : !q && areasError && popularAreas.length === 0 ? (
+            ) : areasError && popularAreas.length === 0 ? (
               <ErrorState
                 compact
                 title="Could not load popular areas"
                 message={areasError}
                 onRetry={() => refreshPopularAreas(city)}
               />
-            ) : displayItems.length === 0 ? (
-              <p className="py-4 text-[13.5px] text-gray-500">
-                {q ? `No supported cities match "${searchDraft.trim()}".` : `No popular areas listed for ${city} yet.`}
-              </p>
+            ) : popularAreas.length > 0 ? (
+              popularAreas.map((item, idx) => (
+                <button
+                  key={`${item.name}-${idx}`}
+                  type="button"
+                  onClick={() => executeSearch(item.name)}
+                  className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[15px] font-semibold text-gray-900 truncate">
+                      {item.name}
+                    </span>
+                    <span className="ml-2 text-[12px] font-bold text-gray-900">
+                      {item.activeListingCount}
+                    </span>
+                  </div>
+                  <p className="text-[13px] text-gray-500 truncate mt-1">{item.subtitle}</p>
+                </button>
+              ))
+            ) : supportedCities.length > 0 ? (
+              supportedCities.map((c, idx) => (
+                <button
+                  key={`${c.name}-${idx}`}
+                  type="button"
+                  onClick={() => executeSearch(c.name)}
+                  className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[15px] font-semibold text-gray-900 truncate">
+                      {c.name}
+                    </span>
+                    {c.isActive && (
+                      <span className="ml-2 text-[12px] font-bold text-gray-900">Active</span>
+                    )}
+                  </div>
+                  {c.note && <p className="text-[13px] text-gray-500 truncate mt-1">{c.note}</p>}
+                </button>
+              ))
             ) : (
-              displayItems.map((item, idx) => {
-                const isCityMatch = Boolean(q);
-                const title = item.name;
-                const badge = isCityMatch ? (item.isActive ? 'Active' : '') : item.activeListingCount;
-                const subtitle = isCityMatch ? (item.note ?? item.subtitle) : item.subtitle;
-                return (
-                  <button
-                    key={`${title}-${idx}`}
-                    type="button"
-                    onClick={() => executeSearch(isCityMatch ? title : city)}
-                    className="py-3 border-b border-gray-200 text-left hover:border-gray-500 active:scale-[0.98] transition-all"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[15px] font-semibold text-gray-900 truncate">
-                        {title}
-                      </span>
-                      {badge !== '' && (
-                        <span className="ml-2 text-[12px] font-bold text-gray-900">{badge}</span>
-                      )}
-                    </div>
-                    <p className="text-[13px] text-gray-500 truncate mt-1">{subtitle}</p>
-                  </button>
-                );
-              })
+              <p className="py-4 text-[13.5px] text-gray-500">
+                Type an area, college, or city above to search nearby rooms.
+              </p>
             )}
           </div>
         </div>
@@ -233,7 +219,7 @@ export function SearchPage() {
           <div>
             <div className="flex items-center justify-between mb-3">
               <p className="text-[12px] font-bold uppercase tracking-wider text-gray-500">
-                Recent City Searches
+                Recent Searches
               </p>
               <button
                 type="button"

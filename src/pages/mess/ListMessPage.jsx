@@ -3,15 +3,13 @@ import React, { useState } from 'react';
 import { createFreshMessWizard, useAppState } from '../../store/AppStateContext';
 import { MESS_TIMING_PRESETS } from '../../lib/constants';
 import * as uploads from '../../lib/uploadClient';
+import { LocationPinPicker } from '../../components/geo/LocationPinPicker';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
-import { Skeleton } from '../../components/ui/skeleton';
 export function ListMessPage() {
   const {
+    activeLocation,
     city,
     user,
-    popularAreas,
-    areasLoading,
-    areasHasLoaded,
     openAuth,
     messWizard,
     setMessWizard,
@@ -23,6 +21,7 @@ export function ListMessPage() {
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const mw = messWizard;
+  const displayCity = mw.city || city || 'India';
   if (mw.publishedMessId) {
     return (
       <div className="workspace publish-success">
@@ -108,7 +107,7 @@ export function ListMessPage() {
               </p>
             </div>
           </div>
-          <span className="text-sm text-[#525c59]">{city}</span>
+          <span className="text-sm text-[#525c59]">{displayCity}</span>
         </div>
         <nav className="editor-nav mess-index" aria-label="Form sections">
           <a href="#mess-details">Mess details</a>
@@ -142,7 +141,7 @@ export function ListMessPage() {
               </p>
             </div>
           </label>
-          <div id="mess-details" className="field-pair">
+          <div id="mess-details" className="editor-group">
             {' '}
             <div>
               <label className="block text-[15px] font-semibold text-[#1c2423] mb-2">
@@ -156,40 +155,23 @@ export function ListMessPage() {
                 className="w-full h-12 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
               />
             </div>
-            <div>
-              <p className="text-[15px] font-semibold text-[#1c2423] mb-2.5">Locality in {city}</p>
-              <input
-                type="text"
-                value={mw.locality}
-                onChange={(e) => setMessWizard((prev) => ({ ...prev, locality: e.target.value }))}
-                placeholder="e.g. Sadar Bazar"
-                className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none mb-2.5"
-              />
-              {areasLoading && !areasHasLoaded && popularAreas.length === 0 ? (
-                <div className="flex flex-wrap gap-2" aria-hidden="true">
-                  {[96, 112, 84, 102].map((w, idx) => (
-                    <Skeleton key={idx} width={w} height={36} radius={8} />
-                  ))}
-                </div>
-              ) : popularAreas.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {popularAreas.map((a) => (
-                    <button
-                      key={a.name}
-                      type="button"
-                      onClick={() => setMessWizard((prev) => ({ ...prev, locality: a.name }))}
-                      className={`h-9 px-4 rounded-lg text-[13px] font-medium border ${
-                        mw.locality === a.name
-                          ? 'bg-brand text-white border-brand'
-                          : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
-                      }`}
-                    >
-                      {a.name}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
+            <LocationPinPicker
+              tone="mess"
+              nearLat={activeLocation?.lat ?? null}
+              nearLng={activeLocation?.lng ?? null}
+              value={{
+                city: mw.city || '',
+                locality: mw.locality || '',
+                approxLat: mw.approxLat ?? null,
+                approxLng: mw.approxLng ?? null,
+              }}
+              onChange={(patch) =>
+                setMessWizard((prev) => ({
+                  ...prev,
+                  ...patch,
+                }))
+              }
+            />
           </div>
           <div id="mess-timings" className="editor-group">
             {' '}

@@ -25,18 +25,7 @@ const BUDGET_PRESETS = [
 ];
 
 export function FilterPage() {
-  const {
-    city,
-    listings,
-    searchQuery,
-    resultsCategory,
-    draftFilters,
-    setDraftFilters,
-    setFilters,
-    runRoomSearch,
-    navigateTo,
-    navigateBack,
-  } = useAppState();
+  const { locationLabel, city, listings, searchQuery, resultsCategory, draftFilters, setDraftFilters, setFilters, runRoomSearch, navigateTo, navigateBack } = useAppState();
 
   const matchCount = getFilteredListings(
     listings,
@@ -94,7 +83,7 @@ export function FilterPage() {
                 )}
               </div>
               <p className="rm-filter-subtitle">
-                {searchQuery ? `Area: ${searchQuery}` : `All ${city}`}
+                {searchQuery ? `Area: ${searchQuery}` : locationLabel || city || 'Nearby areas'}
               </p>
             </div>
           </div>

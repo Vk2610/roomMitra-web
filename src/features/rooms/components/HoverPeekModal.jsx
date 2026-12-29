@@ -80,7 +80,8 @@ export function HoverPeekModal() {
             <div className="min-w-0">
               <h3 className="text-[17px] font-bold text-[#1c2423] truncate">{item.title}</h3>
               <p className="text-[13px] text-[#606866] mt-0.5">
-                {item.locality}, {city} · {item.roomType} · {formatVacancyShort(item.vacancy)}
+                {[item.locality, item.city || city].filter(Boolean).join(', ')} · {item.roomType} ·{' '}
+                {formatVacancyShort(item.vacancy)}
               </p>
             </div>
             <span className="text-[17px] font-bold text-[#1c2423] shrink-0">

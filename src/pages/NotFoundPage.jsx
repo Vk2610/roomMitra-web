@@ -1,24 +1,29 @@
 import { ArrowLeft, ChevronRight, House, Map, Search, Utensils } from 'lucide-react';
 import React from 'react';
 import { useAppState } from '../store/AppStateContext';
+
 export function NotFoundPage() {
-  const { city, navigateTo, navigateBack, executeSearch } = useAppState();
+  const { locationLabel, city, popularAreas, navigateTo, navigateBack, executeSearch } =
+    useAppState();
+  const displayArea = locationLabel || city || 'your area';
   const attemptedPath =
     typeof window !== 'undefined' && window.location.pathname !== '/'
       ? window.location.pathname
       : '/unknown-page';
+
   return (
     <div className="workspace">
       <div className="market-width missing-page">
         <div className="text-sm font-semibold text-brand">404 · Page Not Found</div>
         <p className="break-all text-sm text-[#606866]">
-          Path: <strong>{attemptedPath}</strong> · {city}
+          Path: <strong>{attemptedPath}</strong>
+          {displayArea ? ` · ${displayArea}` : ''}
         </p>
         <div className="space-y-2.5">
           <h1 className="text-3xl font-bold tracking-tight">This room or page doesn’t exist.</h1>
           <p className="text-[15px] sm:text-[17px] text-[#525c59] leading-relaxed max-w-[540px] mx-auto lg:mx-0">
             The link you opened may have moved, expired, or been mistyped. Let’s take you back to
-            verified rooms, PGs, and mess listings in {city}.
+            rooms, PGs, and mess listings near {displayArea}.
           </p>
         </div>
         {/* Primary Recovery Actions */}
@@ -59,19 +64,26 @@ export function NotFoundPage() {
         {/* Quick Area Shortcuts */}
         <div className="pt-3">
           <p className="text-[12px] font-bold uppercase tracking-wider text-[#606866] mb-2.5">
-            Quick Destinations in {city}
+            Quick Destinations
           </p>
           <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
-            {['Sadar Bazar', 'Powai Naka', 'YCIS College'].map((area) => (
+            {(popularAreas || []).slice(0, 3).map((area) => (
               <button
-                key={area}
+                key={area.name}
                 type="button"
-                onClick={() => executeSearch(area)}
+                onClick={() => executeSearch(area.name)}
                 className="px-3.5 py-1.5 rounded-lg bg-white border border-[#c6cfcb] text-[13px] font-medium text-gray-800 hover:border-brand inline-flex items-center gap-1.5"
               >
-                <Search size={16} /> {area}
+                <Search size={16} /> {area.name}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => navigateTo('search')}
+              className="px-3.5 py-1.5 rounded-lg bg-white border border-[#c6cfcb] text-[13px] font-medium text-gray-800 hover:border-brand inline-flex items-center gap-1.5"
+            >
+              <Search size={16} /> Search Areas
+            </button>
             <button
               type="button"
               onClick={() => navigateTo('map')}
@@ -84,7 +96,7 @@ export function NotFoundPage() {
       </div>
       <footer className="border-t border-[#e3e6e5] bg-white py-5 px-4 text-center">
         <p className="text-[13px] font-semibold text-[#525c59]">
-          RoomMitra • {city}, Maharashtra • We provide platforms, not any accommodation
+          RoomMitra • {city ? `${city} · ` : ''}We provide platforms, not any accommodation
         </p>
       </footer>
     </div>

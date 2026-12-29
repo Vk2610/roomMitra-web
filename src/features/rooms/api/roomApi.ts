@@ -1,4 +1,6 @@
-import { graphqlRequest } from '../../../lib/graphqlClient';
+import { MAP_ROOMS_VIEWPORT_QUERY } from '../../../graphql/geoQueries';
+import { ApiError, graphqlRequest } from '../../../lib/graphqlClient';
+import type { MapViewportBounds } from '../../../types/geo';
 import type {
   AreaSummary,
   CreateRoomInput,
@@ -13,6 +15,14 @@ import type {
   UpdateRoomInput,
   WishlistToggleResult,
 } from '../types';
+
+function isSchemaArgError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  const msg = err.message || '';
+  return /Unknown argument|not defined|Variable .* type|Unknown field|Field .* is undefined/i.test(
+    msg
+  );
+}
 
 const SLIM_ROOM_CARD_FIELDS = `
   id title category roomType postedByRole city locality nearCollege
@@ -38,27 +48,92 @@ const FULL_ROOM_DETAIL_FIELDS = `
   createdAt updatedAt
 `;
 
+export interface FetchHomeFeedParams {
+  city?: string | null;
+  userLat?: number | null;
+  userLng?: number | null;
+  radiusKm?: number | null;
+  category?: PropertyCategory;
+}
+
 export async function fetchHomeFeed(
-  city: string,
-  category: PropertyCategory = 'ALL'
+  cityOrParams?: string | FetchHomeFeedParams | null,
+  categoryArg: PropertyCategory = 'ALL'
 ): Promise<HomeFeedPayload> {
-  const data = await graphqlRequest<
-    { homeFeed: HomeFeedPayload },
-    { city: string; category: PropertyCategory }
-  >(
-    `query HomeFeed($city: String!, $category: PropertyCategory) {
-      homeFeed(city: $city, category: $category) {
-        city
-        within3KmCount
-        totalActiveCount
-        exploreNearYou { ${SLIM_ROOM_CARD_FIELDS} }
-        popularListings { ${SLIM_ROOM_CARD_FIELDS} }
-        recentlyAdded { ${SLIM_ROOM_CARD_FIELDS} }
+  const params: FetchHomeFeedParams =
+    typeof cityOrParams === 'object' && cityOrParams !== null
+      ? cityOrParams
+      : { city: cityOrParams ?? null, category: categoryArg };
+
+  const city = params.city ?? null;
+  const userLat =
+    typeof params.userLat === 'number' && Number.isFinite(params.userLat) ? params.userLat : null;
+  const userLng =
+    typeof params.userLng === 'number' && Number.isFinite(params.userLng) ? params.userLng : null;
+  const radiusKm =
+    typeof params.radiusKm === 'number' && Number.isFinite(params.radiusKm)
+      ? params.radiusKm
+      : null;
+  const category = params.category ?? 'ALL';
+
+  try {
+    const data = await graphqlRequest<
+      { homeFeed: HomeFeedPayload },
+      {
+        city?: string | null;
+        userLat?: number | null;
+        userLng?: number | null;
+        radiusKm?: number | null;
+        category: PropertyCategory;
       }
-    }`,
-    { city, category }
-  );
-  return data.homeFeed;
+    >(
+      `query HomeFeed(
+        $city: String
+        $userLat: Float
+        $userLng: Float
+        $radiusKm: Float
+        $category: PropertyCategory
+      ) {
+        homeFeed(
+          city: $city
+          userLat: $userLat
+          userLng: $userLng
+          radiusKm: $radiusKm
+          category: $category
+        ) {
+          city
+          within3KmCount
+          totalActiveCount
+          exploreNearYou { ${SLIM_ROOM_CARD_FIELDS} }
+          popularListings { ${SLIM_ROOM_CARD_FIELDS} }
+          recentlyAdded { ${SLIM_ROOM_CARD_FIELDS} }
+        }
+      }`,
+      { city, userLat, userLng, radiusKm, category }
+    );
+    return data.homeFeed;
+  } catch (err) {
+    if (isSchemaArgError(err) && city) {
+      const legacy = await graphqlRequest<
+        { homeFeed: HomeFeedPayload },
+        { city: string; category: PropertyCategory }
+      >(
+        `query HomeFeedLegacy($city: String!, $category: PropertyCategory) {
+          homeFeed(city: $city, category: $category) {
+            city
+            within3KmCount
+            totalActiveCount
+            exploreNearYou { ${SLIM_ROOM_CARD_FIELDS} }
+            popularListings { ${SLIM_ROOM_CARD_FIELDS} }
+            recentlyAdded { ${SLIM_ROOM_CARD_FIELDS} }
+          }
+        }`,
+        { city, category }
+      );
+      return legacy.homeFeed;
+    }
+    throw err;
+  }
 }
 
 export async function fetchPopularAreas(city: string): Promise<AreaSummary[]> {
@@ -79,17 +154,41 @@ export async function fetchRecentSearches(): Promise<string[]> {
 }
 
 export async function searchRooms(input: RoomSearchInput): Promise<RoomSearchResult> {
-  const data = await graphqlRequest<{ searchRooms: RoomSearchResult }, { input: RoomSearchInput }>(
-    `query SearchRooms($input: RoomSearchInput!) {
-      searchRooms(input: $input) {
-        totalCount
-        hasMore
-        items { ${SLIM_ROOM_CARD_FIELDS} }
-      }
-    }`,
-    { input }
-  );
-  return data.searchRooms;
+  try {
+    const data = await graphqlRequest<{ searchRooms: RoomSearchResult }, { input: RoomSearchInput }>(
+      `query SearchRooms($input: RoomSearchInput!) {
+        searchRooms(input: $input) {
+          totalCount
+          hasMore
+          items { ${SLIM_ROOM_CARD_FIELDS} }
+        }
+      }`,
+      { input }
+    );
+    return data.searchRooms;
+  } catch (err) {
+    if (
+      isSchemaArgError(err) &&
+      (input.searchLat != null || input.searchLng != null || input.radiusKm != null)
+    ) {
+      const { searchLat: _lat, searchLng: _lng, radiusKm: _rad, ...legacyInput } = input;
+      const retry = await graphqlRequest<
+        { searchRooms: RoomSearchResult },
+        { input: RoomSearchInput }
+      >(
+        `query SearchRooms($input: RoomSearchInput!) {
+          searchRooms(input: $input) {
+            totalCount
+            hasMore
+            items { ${SLIM_ROOM_CARD_FIELDS} }
+          }
+        }`,
+        { input: legacyInput }
+      );
+      return retry.searchRooms;
+    }
+    throw err;
+  }
 }
 
 export async function fetchRoomDetail(id: string): Promise<RoomDetailPayload> {
@@ -128,11 +227,54 @@ export async function fetchMovingInCostEstimate(listingId: string): Promise<Movi
   return data.movingInCostEstimate;
 }
 
+export interface FetchMapRoomsParams {
+  city?: string | null;
+  radiusKm?: number | null;
+  bounds?: MapViewportBounds | null;
+  filters?: RoomSearchInput | null;
+}
+
 export async function fetchMapRooms(
-  city: string,
-  radiusKm = 3.0,
-  filters?: RoomSearchInput | null
+  cityOrParams?: string | FetchMapRoomsParams | null,
+  radiusKmArg = 20.0,
+  filtersArg?: RoomSearchInput | null
 ): Promise<MapRoomPin[]> {
+  const params: FetchMapRoomsParams =
+    typeof cityOrParams === 'object' && cityOrParams !== null
+      ? cityOrParams
+      : { city: cityOrParams ?? null, radiusKm: radiusKmArg, filters: filtersArg ?? null };
+
+  const bounds = params.bounds ?? null;
+  const filters = params.filters ?? null;
+  const city = params.city ?? null;
+  const radiusKm = params.radiusKm ?? 20.0;
+
+  if (bounds) {
+    try {
+      const data = await graphqlRequest<
+        { mapRooms: MapRoomPin[] },
+        {
+          minLat: number;
+          maxLat: number;
+          minLng: number;
+          maxLng: number;
+          filters?: RoomSearchInput | null;
+        }
+      >(MAP_ROOMS_VIEWPORT_QUERY, {
+        minLat: bounds.minLat,
+        maxLat: bounds.maxLat,
+        minLng: bounds.minLng,
+        maxLng: bounds.maxLng,
+        filters,
+      });
+      return data.mapRooms;
+    } catch (err) {
+      if (!isSchemaArgError(err) || !city) throw err;
+    }
+  }
+
+  if (!city) return [];
+
   const data = await graphqlRequest<
     { mapRooms: MapRoomPin[] },
     { city: string; radiusKm: number; filters?: RoomSearchInput | null }
@@ -143,7 +285,7 @@ export async function fetchMapRooms(
         maxOccupancy availableOccupancy distanceKm approxLat approxLng coverPhotoUrl
       }
     }`,
-    { city, radiusKm, filters: filters ?? null }
+    { city, radiusKm, filters }
   );
   return data.mapRooms;
 }

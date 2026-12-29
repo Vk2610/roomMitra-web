@@ -282,24 +282,37 @@
   padding: 5px 10px;
   border-radius: 8px;
   background: #ffffff;
-  color: #1c2423;
+  color: #14243b;
   font-size: 13px;
   font-weight: 700;
-  border: 1px solid #96a39e;
-  box-shadow: 0 2px 8px rgba(15, 61, 46, 0.16);
+  border: 1.5px solid #14243b;
+  box-shadow: 0 2px 8px rgba(20, 36, 59, 0.18);
   white-space: nowrap;
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 .osm-price-pin:hover {
-  border-color: var(--green);
+  transform: scale(1.04);
 }
-.osm-price-pin.is-active {
-  background: var(--green);
+.osm-price-pin.is-room.is-active {
+  background: #14243b;
   color: #ffffff;
   border-color: #ffffff;
   transform: scale(1.08);
-  z-index: 20;
+  z-index: 22;
+}
+.osm-price-pin.is-mess {
+  background: #f0fdfa;
+  color: #0e7490;
+  border-color: #0e7490;
+  box-shadow: 0 2px 8px rgba(14, 116, 144, 0.18);
+}
+.osm-price-pin.is-mess.is-active {
+  background: #0e7490;
+  color: #ffffff;
+  border-color: #ffffff;
+  transform: scale(1.08);
+  z-index: 22;
 }
 .location-map .maplibregl-ctrl-bottom-right {
   z-index: 25;

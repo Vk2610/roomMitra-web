@@ -1,14 +1,18 @@
 import { LocateFixed, MapPin, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { AddressAutocomplete } from '../../../components/geo/AddressAutocomplete';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
 import { ErrorState, SkeletonList } from '../../../components/ui/skeleton';
-import React, { useState } from 'react';
-import { reverseGeocodeCity } from '../../../lib/geo';
 import { useAppState } from '../../../store/AppStateContext';
 
 export function CityPickerModal() {
   const {
+    activeLocation,
+    locationLabel,
     city,
     setCity,
+    selectPlaceSuggestion,
+    detectCurrentLocation,
     supportedCities,
     citiesLoading,
     citiesHasLoaded,
@@ -25,52 +29,35 @@ export function CityPickerModal() {
     citiesLoading && !citiesHasLoaded && (!supportedCities || supportedCities.length === 0)
   );
 
-  const handleUseGpsCity = () => {
-    if (!navigator.geolocation) {
-      showToast('Location unavailable — pick a city below');
-      return;
-    }
+  const handleUseGpsLocation = async () => {
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const detected = await reverseGeocodeCity(
-            pos.coords.latitude,
-            pos.coords.longitude,
-            supportedCities
-          );
-          setCity(detected);
-          setActiveModal(null);
-          showToast(`Using location: ${detected}`);
-        } catch {
-          const fallback = supportedCities?.[0]?.name || 'Satara';
-          setCity(fallback);
-          setActiveModal(null);
-          showToast(`Using location: ${fallback}`);
-        } finally {
-          setLocating(false);
-        }
-      },
-      () => {
-        setLocating(false);
-        showToast('Location permission denied — pick a city below');
-      },
-      { enableHighAccuracy: true, timeout: 6000 }
-    );
+    try {
+      const loc = await detectCurrentLocation();
+      setActiveModal(null);
+      showToast(`Using location: ${loc.label}`);
+    } catch {
+      showToast('Location permission denied — search your area below');
+    } finally {
+      setLocating(false);
+    }
   };
 
   return (
     <ModalFrame
-      label="City Picker"
+      label="Location Picker"
       onClick={(e) => {
         if (e.target === e.currentTarget) setActiveModal(null);
       }}
       className="z-[60]"
     >
       <div className="dialog-body CityPickerModal">
-        <div className="hidden mb-1 sm:hidden" />
         <div className="flex items-center justify-between">
-          <h3 className="text-[19px] font-bold text-[#1c2423]">Select City</h3>
+          <div>
+            <h3 className="text-[19px] font-bold text-[#1c2423]">Change Location</h3>
+            {locationLabel && (
+              <p className="text-[12.5px] text-[#606866] mt-0.5">Current: {locationLabel}</p>
+            )}
+          </div>
           <button
             aria-label="Close"
             type="button"
@@ -80,15 +67,28 @@ export function CityPickerModal() {
             <X size={16} />
           </button>
         </div>
+
+        <AddressAutocomplete
+          nearLat={activeLocation?.lat ?? null}
+          nearLng={activeLocation?.lng ?? null}
+          placeholder="Search area, college, or city (e.g. Pimpri-Chinchwad, Wakad)…"
+          onSelect={(place) => {
+            selectPlaceSuggestion(place);
+            setActiveModal(null);
+            showToast(`Location switched to ${place.title}`);
+          }}
+        />
+
         <button
           type="button"
           disabled={locating}
-          onClick={handleUseGpsCity}
-          className="w-full flex items-center gap-2 py-3 text-brand text-left text-[14px] font-semibold text-[#1c2423] hover:border-brand disabled:opacity-60"
+          onClick={handleUseGpsLocation}
+          className="w-full flex items-center gap-2 py-2.5 text-brand text-left text-[14px] font-semibold hover:opacity-80 disabled:opacity-60"
         >
           <LocateFixed size={16} />{' '}
           {locating ? 'Detecting current location…' : 'Use Current Location'}
         </button>
+
         <div className="space-y-2.5" aria-busy={isInitialLoading || undefined}>
           {isInitialLoading ? (
             <SkeletonList variant="city-row" count={4} />
@@ -101,15 +101,15 @@ export function CityPickerModal() {
             />
           ) : supportedCities && supportedCities.length > 0 ? (
             supportedCities.map((c) => {
-              const active = city === c.name;
+              const active = city && city.toLowerCase() === c.name.toLowerCase();
               return (
                 <button
                   key={c.name}
                   type="button"
-                  onClick={() => {
-                    setCity(c.name);
+                  onClick={async () => {
+                    await setCity(c.name);
                     setActiveModal(null);
-                    showToast(`City switched to ${c.name}`);
+                    showToast(`Location switched to ${c.name}`);
                   }}
                   className={`w-full p-4 rounded-lg border flex items-center justify-between transition-all ${
                     active
@@ -128,7 +128,7 @@ export function CityPickerModal() {
             })
           ) : (
             <p className="py-4 text-[13.5px] text-[#606866] text-center">
-              No additional cities available right now.
+              Search any Indian area above to explore nearby listings.
             </p>
           )}
         </div>

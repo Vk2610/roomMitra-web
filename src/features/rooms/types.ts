@@ -90,7 +90,7 @@ export interface RoomDetailPayload {
 }
 
 export interface HomeFeedPayload {
-  city: string;
+  city?: string | null;
   within3KmCount: number;
   totalActiveCount: number;
   exploreNearYou: RoomListing[];
@@ -107,6 +107,9 @@ export interface AreaSummary {
 export interface RoomSearchInput {
   city?: string | null;
   query?: string | null;
+  searchLat?: number | null;
+  searchLng?: number | null;
+  radiusKm?: number | null;
   category?: PropertyCategory;
   maxMonthlyRent?: number | null;
   maxSecurityDeposit?: number | null;

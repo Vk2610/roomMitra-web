@@ -5,6 +5,7 @@ import { useAppState } from '../../../store/AppStateContext';
 import * as messApi from '../api/messApi';
 import * as reviewApi from '../../reviews/api/reviewReportApi';
 import { generateUuid } from '../../../lib/tokenStorage';
+import { mapMessToUi } from '../../../lib/mappers';
 import { formatINR } from '../../../lib/formatters';
 import { RoomPhotoVisual } from '../../../components/ui/RoomVisual';
 import { ErrorState, SkeletonList } from '../../../components/ui/skeleton';
@@ -22,6 +23,7 @@ export function MessDetailModal() {
   const [messEnquiryType, setMessEnquiryType] = useState('MONTHLY_TIFFIN');
   const [messEnquiryMsg, setMessEnquiryMsg] = useState('');
   const [messEnquirySending, setMessEnquirySending] = useState(false);
+  const [fetchedMess, setFetchedMess] = useState(null);
   const [messReviewsData, setMessReviewsData] = useState(null);
   const [messReviewsLoading, setMessReviewsLoading] = useState(false);
   const [messReviewsError, setMessReviewsError] = useState(null);
@@ -52,10 +54,32 @@ export function MessDetailModal() {
       });
   }, []);
   useEffect(() => {
-    loadMessReviews(messDetailModal?.messId);
-  }, [messDetailModal?.messId, loadMessReviews]);
+    const targetId = messDetailModal?.messId;
+    loadMessReviews(targetId);
+    if (!targetId) {
+      setFetchedMess(null);
+      return;
+    }
+    const existing = messes.find((m) => m.id === targetId);
+    if (existing) {
+      setFetchedMess(null);
+      return;
+    }
+    let cancelled = false;
+    messApi
+      .fetchMessDetail(targetId)
+      .then((raw) => {
+        if (!cancelled && raw) setFetchedMess(mapMessToUi(raw));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [messDetailModal?.messId, loadMessReviews, messes]);
   if (!messDetailModal) return null;
-  const mess = messes.find((m) => m.id === messDetailModal.messId);
+  const mess =
+    messes.find((m) => m.id === messDetailModal.messId) ||
+    (fetchedMess?.id === messDetailModal.messId ? fetchedMess : null);
   if (!mess) return null;
   const photos = mess.photos || [];
   const idx = (messDetailModal.photoIndex || 0) % Math.max(1, photos.length);
