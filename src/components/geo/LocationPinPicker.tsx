@@ -70,6 +70,22 @@ export function LocationPinPicker({
   const [pinningGps, setPinningGps] = useState(false);
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [showManualCoords, setShowManualCoords] = useState(false);
+  const [manualLat, setManualLat] = useState('');
+  const [manualLng, setManualLng] = useState('');
+
+  useEffect(() => {
+    setManualLat(
+      typeof value.approxLat === 'number' && Number.isFinite(value.approxLat)
+        ? value.approxLat.toFixed(6)
+        : ''
+    );
+    setManualLng(
+      typeof value.approxLng === 'number' && Number.isFinite(value.approxLng)
+        ? value.approxLng.toFixed(6)
+        : ''
+    );
+  }, [value.approxLat, value.approxLng]);
 
   const hasValidPin =
     typeof value.approxLat === 'number' &&
@@ -332,11 +348,77 @@ export function LocationPinPicker({
         )}
       </div>
 
-      <p className="text-[11.5px] text-[#606866]">
-        {hasValidPin
-          ? `Pinned at ${(value.approxLat as number).toFixed(4)}, ${(value.approxLng as number).toFixed(4)} (approximate public map pin)`
-          : 'Tap or search on the map to set your approximate pin inside India before publishing.'}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11.5px] text-[#606866]">
+          {hasValidPin
+            ? `Pinned at ${(value.approxLat as number).toFixed(4)}, ${(value.approxLng as number).toFixed(4)} (approximate public map pin)`
+            : 'Tap or search on the map to set your approximate pin inside India before publishing.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => setShowManualCoords((prev) => !prev)}
+          className="text-[12px] font-semibold text-[#525c59] underline hover:text-[#1c2423]"
+        >
+          {showManualCoords ? 'Hide manual coordinates' : 'Enter coordinates manually (fallback)'}
+        </button>
+      </div>
+
+      {showManualCoords && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] p-3">
+          <div>
+            <label className="block text-[12px] font-semibold text-[#1c2423] mb-1">
+              Latitude (6.0–38.0)
+            </label>
+            <input
+              type="number"
+              step="any"
+              min={6}
+              max={38}
+              value={manualLat}
+              onChange={(e) => setManualLat(e.target.value)}
+              placeholder="e.g. 18.5912"
+              className="w-full h-10 px-3 rounded-lg bg-white border border-[#c6cfcb] text-[13.5px] text-[#1c2423] focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[12px] font-semibold text-[#1c2423] mb-1">
+              Longitude (68.0–98.0)
+            </label>
+            <input
+              type="number"
+              step="any"
+              min={68}
+              max={98}
+              value={manualLng}
+              onChange={(e) => setManualLng(e.target.value)}
+              placeholder="e.g. 73.7389"
+              className="w-full h-10 px-3 rounded-lg bg-white border border-[#c6cfcb] text-[13.5px] text-[#1c2423] focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={() => {
+                const latNum = Number(manualLat);
+                const lngNum = Number(manualLng);
+                if (!isWithinIndiaBounds(latNum, lngNum)) {
+                  setStatusMessage(
+                    'Please enter coordinates inside India (Lat 6.0–38.0, Lng 68.0–98.0).'
+                  );
+                  return;
+                }
+                if (mapRef.current) {
+                  mapRef.current.flyTo({ center: [lngNum, latNum], zoom: 15, duration: 500 });
+                }
+                handleCoordsPicked(latNum, lngNum);
+              }}
+              className="w-full h-10 rounded-lg bg-brand text-white text-[13px] font-semibold hover:bg-brand-hover"
+            >
+              Apply Coordinates
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

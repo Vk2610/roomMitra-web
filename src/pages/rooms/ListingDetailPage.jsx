@@ -551,6 +551,20 @@ function SummaryCard({
           <p className="text-[12px] font-medium text-[#606866] uppercase">Available From</p>
           <p className="text-[15px] font-semibold text-[#1c2423]">{item.availableFrom}</p>
         </div>
+        {item.minRentalMonths && (
+          <div className="flex items-center justify-between col-span-2">
+            <p className="text-[12px] font-medium text-[#606866] uppercase">Min. Duration</p>
+            <p className="text-[15px] font-semibold text-[#1c2423]">
+              {item.minRentalMonths} {item.minRentalMonths === 1 ? 'month' : 'months'}
+            </p>
+          </div>
+        )}
+        {item.nearCollege && (
+          <div className="flex items-center justify-between col-span-2 gap-2">
+            <p className="text-[12px] font-medium text-[#606866] uppercase shrink-0">Near College</p>
+            <p className="text-[14px] font-semibold text-[#1c2423] truncate">{item.nearCollege}</p>
+          </div>
+        )}
       </div>
       {/* Owner Card */}
       <div className="owner-line">

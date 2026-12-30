@@ -130,23 +130,25 @@ export function createFreshListWizard(loc = null) {
     locality: loc?.locality || '',
     district: loc?.district || loc?.city || '',
     nearCollege: '',
+    landmarksText: '',
     title: '',
     pricingMode: 'PER_HEAD',
     price: 4800,
     totalMonthlyRent: 9600,
-    securityDeposit: 9600,
+    securityDeposit: 0,
     brokerageCharge: 0,
     maintenanceCharge: 0,
     otherCharges: 0,
-    maxOccupancy: 2,
-    vacancy: 2,
+    maxOccupancy: 1,
+    vacancy: 1,
     roomType: '1 RK',
-    gender: 'Boys',
+    gender: 'Any',
     furnishing: 'Semi-Furnished',
     amenities: ['Wi-Fi', '24x7 Water'],
+    houseRulesText: '',
     exactAddress: '',
     availableFrom: new Date().toISOString().slice(0, 10),
-    minRentalMonths: 6,
+    minRentalMonths: '',
     approxLat: typeof loc?.lat === 'number' && Number.isFinite(loc.lat) ? loc.lat : null,
     approxLng: typeof loc?.lng === 'number' && Number.isFinite(loc.lng) ? loc.lng : null,
     idempotencyKey: generateUuid(),
@@ -2192,6 +2194,7 @@ export function AppStateProvider({ children }) {
     const resolvedLocality = (w.locality || '').trim();
     const resolvedDistrict =
       (w.district || activeLocationRef.current?.district || resolvedCity || '').trim() || null;
+    const resolvedExactAddress = (w.exactAddress || '').trim();
     const latNum = Number(w.approxLat);
     const lngNum = Number(w.approxLng);
 
@@ -2203,10 +2206,51 @@ export function AppStateProvider({ children }) {
       showToast('Please enter both City and Locality using the map pin picker.');
       return;
     }
+    if (!resolvedExactAddress) {
+      showToast('Please enter the exact address.');
+      return;
+    }
+
+    const parsedMaxOcc = Math.max(1, Math.floor(Number(w.maxOccupancy) || 1));
+    const parsedAvailOcc = Math.max(0, Math.floor(Number(w.vacancy) ?? 0));
+    if (parsedAvailOcc > parsedMaxOcc) {
+      showToast('Available occupancy cannot exceed max occupancy.');
+      return;
+    }
+
+    const isTotalUnit = w.pricingMode === 'TOTAL_UNIT';
+    const perHeadRentNum = Number(w.price);
+    const totalUnitRentNum = Number(w.totalMonthlyRent);
+    if (isTotalUnit && (!Number.isFinite(totalUnitRentNum) || totalUnitRentNum <= 0)) {
+      showToast('Please enter a valid total monthly unit rent.');
+      return;
+    }
+    if (!isTotalUnit && (!Number.isFinite(perHeadRentNum) || perHeadRentNum <= 0)) {
+      showToast('Please enter a valid monthly rent per person.');
+      return;
+    }
+
+    const parseCommaList = (raw) =>
+      String(raw || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    const landmarksList = Array.isArray(w.landmarks)
+      ? w.landmarks
+      : parseCommaList(w.landmarksText);
+    const houseRulesList = Array.isArray(w.houseRules)
+      ? w.houseRules
+      : parseCommaList(w.houseRulesText);
+
+    const minMonthsRaw = String(w.minRentalMonths ?? '').trim();
+    const minRentalMonths =
+      minMonthsRaw && Number.isFinite(Number(minMonthsRaw)) && Number(minMonthsRaw) >= 1
+        ? Math.floor(Number(minMonthsRaw))
+        : null;
 
     try {
       const created = await runWithLoader(async () => {
-        const vacancyCount = Math.max(1, Number(w.vacancy) || 1);
         const input = {
           isOwner: Boolean(w.isOwner),
           electricityBillToken: w.isOwner ? w.electricityBillToken : null,
@@ -2217,26 +2261,28 @@ export function AppStateProvider({ children }) {
           locality: resolvedLocality,
           district: resolvedDistrict,
           nearCollege: w.nearCollege?.trim() || null,
-          pricingMode: w.pricingMode || 'PER_HEAD',
-          totalMonthlyRent:
-            w.pricingMode === 'TOTAL_UNIT' ? Number(w.totalMonthlyRent) || 9600 : null,
-          monthlyRent: w.pricingMode === 'PER_HEAD' ? Number(w.price) || 4800 : null,
-          securityDeposit: Number(w.securityDeposit) || 0,
-          brokerageCharge: Number(w.brokerageCharge) || 0,
-          maintenanceCharge: Number(w.maintenanceCharge) || 0,
-          otherCharges: Number(w.otherCharges) || 0,
-          maxOccupancy: Math.max(Number(w.maxOccupancy) || 1, vacancyCount),
-          availableOccupancy: vacancyCount,
+          pricingMode: isTotalUnit ? 'TOTAL_UNIT' : 'PER_HEAD',
+          totalMonthlyRent: isTotalUnit ? Math.round(totalUnitRentNum) : null,
+          monthlyRent: !isTotalUnit ? Math.round(perHeadRentNum) : null,
+          securityDeposit: Math.max(0, Math.round(Number(w.securityDeposit) || 0)),
+          brokerageCharge: Math.max(0, Math.round(Number(w.brokerageCharge) || 0)),
+          maintenanceCharge: Math.max(0, Math.round(Number(w.maintenanceCharge) || 0)),
+          otherCharges: Math.max(0, Math.round(Number(w.otherCharges) || 0)),
+          maxOccupancy: parsedMaxOcc,
+          availableOccupancy: parsedAvailOcc,
           preferredFor: mapPreferredForToApi(w.gender),
           furnishing: mapFurnishingToApi(w.furnishing),
           amenities: [...w.amenities],
-          landmarks: [`Near ${resolvedLocality}`],
-          houseRules: ['Zero brokerage direct listing'],
-          availableFrom: w.availableFrom || new Date().toISOString().slice(0, 10),
-          minRentalMonths: Number(w.minRentalMonths) || 6,
+          landmarks: landmarksList,
+          houseRules: houseRulesList,
+          availableFrom:
+            /^\d{4}-\d{2}-\d{2}$/.test(String(w.availableFrom || ''))
+              ? w.availableFrom
+              : new Date().toISOString().slice(0, 10),
+          minRentalMonths,
           approxLat: latNum,
           approxLng: lngNum,
-          exactAddress: w.exactAddress.trim() || `${resolvedLocality}, ${resolvedCity}`,
+          exactAddress: resolvedExactAddress,
           photos: w.photos.map((p, idx) => ({
             imageUrl: p.url,
             label: p.label || `Photo ${idx + 1}`,

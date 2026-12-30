@@ -1,7 +1,11 @@
 import { Camera, Check, FileText, Upload, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { createFreshListWizard, useAppState } from '../../store/AppStateContext';
-import { FILTER_AMENITIES } from '../../lib/constants';
+import {
+  FILTER_AMENITIES,
+  FILTER_FURNISHING,
+  FILTER_PREFERRED,
+} from '../../lib/constants';
 import * as uploads from '../../lib/uploadClient';
 import { formatINR, formatVacancy } from '../../lib/formatters';
 import { isWithinIndiaBounds } from '../../lib/geo';
@@ -51,12 +55,16 @@ export function ListRoomPage() {
   }
   const canProceedStep1 =
     w.isOwner === false || (w.isOwner === true && Boolean(w.electricityBillToken));
-  const roomTypeOpts =
-    w.category === 'Flat'
-      ? ['1 BHK', '2 BHK']
-      : w.category === 'PG'
-        ? ['Single PG', 'Double Sharing', 'Triple Sharing']
-        : ['1 RK', 'Single Room'];
+  const ALL_ROOM_TYPES = [
+    '1 RK',
+    'Single Room',
+    '1 BHK',
+    '2 BHK',
+    'Single PG',
+    'Double Sharing',
+    'Triple Sharing',
+    'Hostel Bed',
+  ];
   const handleBillFile = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -139,12 +147,65 @@ export function ListRoomPage() {
         showToast('Add at least 1 room photo to continue');
         return;
       }
+      if (!String(w.title || '').trim()) {
+        showToast('Please enter a property title');
+        return;
+      }
       if (!isWithinIndiaBounds(Number(w.approxLat), Number(w.approxLng))) {
         showToast('Please pin your listing location inside India before continuing');
         return;
       }
       if (!String(w.city || '').trim() || !String(w.locality || '').trim()) {
         showToast('Please enter both Locality and City');
+        return;
+      }
+      if (!String(w.exactAddress || '').trim()) {
+        showToast('Please enter the exact street / landmark address');
+        return;
+      }
+    }
+    if (w.step === 3) {
+      const maxOcc = Number(w.maxOccupancy);
+      const availOcc = Number(w.vacancy);
+      if (!Number.isFinite(maxOcc) || maxOcc < 1) {
+        showToast('Max occupancy must be at least 1');
+        return;
+      }
+      if (!Number.isFinite(availOcc) || availOcc < 1 || availOcc > maxOcc) {
+        showToast('Available occupancy must be between 1 and max occupancy');
+        return;
+      }
+      if (w.pricingMode === 'TOTAL_UNIT') {
+        if (!Number.isFinite(Number(w.totalMonthlyRent)) || Number(w.totalMonthlyRent) <= 0) {
+          showToast('Enter a valid total monthly unit rent');
+          return;
+        }
+      } else if (!Number.isFinite(Number(w.price)) || Number(w.price) <= 0) {
+        showToast('Enter a valid monthly rent per person');
+        return;
+      }
+      for (const [label, val] of [
+        ['Security deposit', w.securityDeposit],
+        ['Brokerage', w.brokerageCharge],
+        ['Maintenance', w.maintenanceCharge],
+        ['Other charges', w.otherCharges],
+      ]) {
+        if (val !== '' && val !== null && val !== undefined && Number(val) < 0) {
+          showToast(`${label} cannot be negative`);
+          return;
+        }
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(w.availableFrom || ''))) {
+        showToast('Please choose a valid Available from date (YYYY-MM-DD)');
+        return;
+      }
+      if (
+        w.minRentalMonths !== '' &&
+        w.minRentalMonths !== null &&
+        w.minRentalMonths !== undefined &&
+        (!Number.isFinite(Number(w.minRentalMonths)) || Number(w.minRentalMonths) < 1)
+      ) {
+        showToast('Min. duration must be at least 1 month');
         return;
       }
     }
@@ -387,9 +448,11 @@ export function ListRoomPage() {
                 )}
               </div>
               <div>
-                <p className="text-[15px] font-semibold text-[#1c2423] mb-2.5">Property Category</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {['Rooms', 'Flat', 'PG'].map((cat) => (
+                <p className="text-[15px] font-semibold text-[#1c2423] mb-2.5">
+                  Property Category *
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {['Rooms', 'Flat', 'PG', 'Hostel'].map((cat) => (
                     <button
                       key={cat}
                       type="button"
@@ -398,7 +461,13 @@ export function ListRoomPage() {
                           ...prev,
                           category: cat,
                           roomType:
-                            cat === 'Flat' ? '1 BHK' : cat === 'PG' ? 'Double Sharing' : '1 RK',
+                            cat === 'Flat'
+                              ? '1 BHK'
+                              : cat === 'PG'
+                                ? 'Double Sharing'
+                                : cat === 'Hostel'
+                                  ? 'Hostel Bed'
+                                  : '1 RK',
                         }))
                       }
                       className={`h-11 rounded-lg text-[14px] font-semibold border ${
@@ -411,6 +480,40 @@ export function ListRoomPage() {
                     </button>
                   ))}
                 </div>
+              </div>
+              <div>
+                <p className="text-[15px] font-semibold text-[#1c2423] mb-2.5">
+                  Sharing / Room Type *
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_ROOM_TYPES.map((rt) => (
+                    <button
+                      key={rt}
+                      type="button"
+                      onClick={() => setListWizard((prev) => ({ ...prev, roomType: rt }))}
+                      className={`px-3.5 py-2 rounded-lg text-[13.5px] font-medium border ${
+                        w.roomType === rt
+                          ? 'bg-brand text-white border-brand'
+                          : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
+                      }`}
+                    >
+                      {rt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[15px] font-semibold text-[#1c2423] mb-2">
+                  Property Title *
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={w.title}
+                  onChange={(e) => setListWizard((prev) => ({ ...prev, title: e.target.value }))}
+                  placeholder={`e.g. Spacious ${w.roomType} near ${w.nearCollege || w.locality || 'YCIS College'}`}
+                  className="w-full h-12 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
+                />
               </div>
               <LocationPinPicker
                 tone="rooms"
@@ -432,33 +535,54 @@ export function ListRoomPage() {
                 }
               />
               <div>
-                <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
-                  Exact Street / Landmark Address
+                <label className="block text-[14px] font-semibold text-[#1c2423] mb-1">
+                  Exact Address *
                 </label>
                 <p className="text-[12px] text-[#606866] mb-1.5">
-                  Kept private and shared only after you confirm a visit booking.
+                  Only an approximate area is shown on discovery maps. Exact address stays private
+                  until you confirm a visit booking.
                 </p>
                 <input
                   type="text"
+                  maxLength={500}
                   value={w.exactAddress}
                   onChange={(e) =>
                     setListWizard((prev) => ({ ...prev, exactAddress: e.target.value }))
                   }
-                  placeholder="House/Flat No., Building name, nearby landmark…"
+                  placeholder="Building / house number, street, landmark"
                   className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="block text-[15px] font-semibold text-[#1c2423] mb-2">
-                  Property Title
-                </label>
-                <input
-                  type="text"
-                  value={w.title}
-                  onChange={(e) => setListWizard((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder={`e.g. ${w.locality || 'Sunny'} Bright ${w.roomType}`}
-                  className="w-full h-12 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
+                    Nearby College (optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={w.nearCollege || ''}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({ ...prev, nearCollege: e.target.value }))
+                    }
+                    placeholder="e.g. YCIS College"
+                    className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
+                    Landmarks (optional, comma separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={w.landmarksText || ''}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({ ...prev, landmarksText: e.target.value }))
+                    }
+                    placeholder="e.g. 400m from ST Stand, Near Main Market"
+                    className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -467,7 +591,7 @@ export function ListRoomPage() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-[16px] font-semibold text-[#1c2423]">
-                    People Vacancy Available
+                    People Vacancy Available *
                   </label>
                   <span className="px-3 py-1 rounded-lg bg-brand text-white text-[13px] font-semibold">
                     {formatVacancy(w.vacancy)}
@@ -489,7 +613,7 @@ export function ListRoomPage() {
                         }))
                       }
                       className={`h-11 rounded-lg text-[15px] font-semibold border transition-all active:scale-95 ${
-                        Number(w.vacancy) === cnt
+                        (cnt < 6 ? Number(w.vacancy) === cnt : Number(w.vacancy) >= 6)
                           ? 'bg-brand text-white border-brand'
                           : 'bg-[#f7f8f8] text-gray-800 border-[#e3e6e5] hover:border-gray-500'
                       }`}
@@ -498,51 +622,253 @@ export function ListRoomPage() {
                     </button>
                   ))}
                 </div>
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[16px] font-semibold text-[#1c2423]">Monthly Rent</label>
-                  <span className="px-3 py-1 rounded-lg bg-brand text-white text-[13px] font-semibold">
-                    {formatINR(w.price)}/mo
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="2500"
-                  max="15000"
-                  step="200"
-                  value={w.price}
-                  onChange={(e) =>
-                    setListWizard((prev) => ({ ...prev, price: Number(e.target.value) }))
-                  }
-                  className="gray-slider"
-                />
-              </div>
-              <div>
-                <p className="text-[15px] font-semibold text-[#1c2423] mb-2">
-                  Sharing / BHK Config
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {roomTypeOpts.map((rt) => (
-                    <button
-                      key={rt}
-                      type="button"
-                      onClick={() => setListWizard((prev) => ({ ...prev, roomType: rt }))}
-                      className={`px-4 py-2 rounded-lg text-[14px] font-medium border ${
-                        w.roomType === rt
-                          ? 'bg-brand text-white border-brand'
-                          : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
-                      }`}
-                    >
-                      {rt}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 gap-3 mt-3">
+                  <div>
+                    <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+                      Max occupancy *
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={w.maxOccupancy}
+                      onChange={(e) =>
+                        setListWizard((prev) => ({
+                          ...prev,
+                          maxOccupancy: e.target.value === '' ? '' : Math.max(1, Number(e.target.value)),
+                        }))
+                      }
+                      className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14.5px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+                      Available occupancy *
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Number(w.maxOccupancy) || 50}
+                      value={w.vacancy}
+                      onChange={(e) =>
+                        setListWizard((prev) => ({
+                          ...prev,
+                          vacancy: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                        }))
+                      }
+                      className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14.5px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
+
               <div>
-                <p className="text-[15px] font-semibold text-[#1c2423] mb-2">Preferred For</p>
+                <p className="text-[15px] font-semibold text-[#1c2423] mb-2">Pricing mode *</p>
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-lg bg-[#f1f4f3] border border-[#e3e6e5]">
+                  {[
+                    ['PER_HEAD', 'Per Head'],
+                    ['TOTAL_UNIT', 'Total Unit'],
+                  ].map(([modeVal, modeLabel]) => {
+                    const active = (w.pricingMode || 'PER_HEAD') === modeVal;
+                    return (
+                      <button
+                        key={modeVal}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setListWizard((prev) => ({ ...prev, pricingMode: modeVal }))
+                        }
+                        className={`h-10 rounded-md text-[14px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-brand text-white'
+                            : 'text-[#525c59] hover:text-[#1c2423]'
+                        }`}
+                      >
+                        {modeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {w.pricingMode === 'TOTAL_UNIT' ? (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[15px] font-semibold text-[#1c2423]">
+                        Total monthly unit rent (₹) *
+                      </label>
+                      <span className="px-3 py-1 rounded-lg bg-brand text-white text-[13px] font-semibold">
+                        {formatINR(w.totalMonthlyRent || 0)}/mo
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      min={100}
+                      step={100}
+                      value={w.totalMonthlyRent}
+                      onChange={(e) =>
+                        setListWizard((prev) => ({
+                          ...prev,
+                          totalMonthlyRent: e.target.value === '' ? '' : Number(e.target.value),
+                        }))
+                      }
+                      placeholder="e.g. 9000"
+                      className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div className="rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] p-3.5 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#606866]">
+                      Estimated Per-Head Rent
+                    </p>
+                    <p className="text-[16px] font-bold text-[#1c2423]">
+                      {Number(w.totalMonthlyRent) > 0 && Number(w.maxOccupancy) >= 1
+                        ? `${formatINR(
+                            Math.round(Number(w.totalMonthlyRent) / Number(w.maxOccupancy))
+                          )}/person/mo`
+                        : 'Enter total rent & max occupancy to preview'}
+                    </p>
+                    <p className="text-[12px] text-[#606866]">
+                      Calculated as total unit rent ÷ max occupancy. Final amounts are confirmed by
+                      server.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[15px] font-semibold text-[#1c2423]">
+                        Monthly rent per person (₹) *
+                      </label>
+                      <span className="px-3 py-1 rounded-lg bg-brand text-white text-[13px] font-semibold">
+                        {formatINR(w.price || 0)}/mo
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      min={100}
+                      step={100}
+                      value={w.price}
+                      onChange={(e) =>
+                        setListWizard((prev) => ({
+                          ...prev,
+                          price: e.target.value === '' ? '' : Number(e.target.value),
+                        }))
+                      }
+                      placeholder="e.g. 4500"
+                      className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none mb-2"
+                    />
+                    <input
+                      type="range"
+                      min="2500"
+                      max="25000"
+                      step="200"
+                      value={Math.min(25000, Math.max(2500, Number(w.price) || 2500))}
+                      onChange={(e) =>
+                        setListWizard((prev) => ({ ...prev, price: Number(e.target.value) }))
+                      }
+                      className="gray-slider"
+                    />
+                  </div>
+                  <div className="rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] p-3.5 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#606866]">
+                      Estimated Total Unit Rent
+                    </p>
+                    <p className="text-[16px] font-bold text-[#1c2423]">
+                      {Number(w.price) > 0 && Number(w.maxOccupancy) >= 1
+                        ? `${formatINR(
+                            Math.round(Number(w.price) * Number(w.maxOccupancy))
+                          )}/mo`
+                        : 'Enter rent & max occupancy to preview'}
+                    </p>
+                    <p className="text-[12px] text-[#606866]">
+                      Calculated as monthly rent × max occupancy. Final amounts are confirmed by
+                      server.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+                    Security deposit (₹) *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={w.securityDeposit}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({
+                        ...prev,
+                        securityDeposit:
+                          e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                      }))
+                    }
+                    className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+                    Brokerage (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={w.brokerageCharge}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({
+                        ...prev,
+                        brokerageCharge:
+                          e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                      }))
+                    }
+                    className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+                    Maintenance (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={w.maintenanceCharge}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({
+                        ...prev,
+                        maintenanceCharge:
+                          e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                      }))
+                    }
+                    className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+                    Other charges (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={w.otherCharges}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({
+                        ...prev,
+                        otherCharges:
+                          e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                      }))
+                    }
+                    className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[15px] font-semibold text-[#1c2423] mb-2">Preferred For *</p>
                 <div className="flex flex-wrap gap-2">
-                  {['Boys', 'Girls', 'Co-living', 'Family'].map((g) => (
+                  {FILTER_PREFERRED.map((g) => (
                     <button
                       key={g}
                       type="button"
@@ -558,6 +884,27 @@ export function ListRoomPage() {
                   ))}
                 </div>
               </div>
+
+              <div>
+                <p className="text-[15px] font-semibold text-[#1c2423] mb-2">Furnishing *</p>
+                <div className="flex flex-wrap gap-2">
+                  {FILTER_FURNISHING.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setListWizard((prev) => ({ ...prev, furnishing: f }))}
+                      className={`px-4 py-2 rounded-lg text-[14px] font-medium border ${
+                        w.furnishing === f
+                          ? 'bg-brand text-white border-brand'
+                          : 'bg-[#f7f8f8] text-gray-700 border-[#e3e6e5]'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <p className="text-[15px] font-semibold text-[#1c2423] mb-2">Amenities</p>
                 <div className="flex flex-wrap gap-2">
@@ -587,6 +934,56 @@ export function ListRoomPage() {
                   })}
                 </div>
               </div>
+
+              <div>
+                <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
+                  House rules (optional, comma separated)
+                </label>
+                <input
+                  type="text"
+                  value={w.houseRulesText || ''}
+                  onChange={(e) =>
+                    setListWizard((prev) => ({ ...prev, houseRulesText: e.target.value }))
+                  }
+                  placeholder="e.g. No smoking inside rooms, Visitors till 8 PM"
+                  className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
+                    Available from *
+                  </label>
+                  <input
+                    type="date"
+                    value={w.availableFrom}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({ ...prev, availableFrom: e.target.value }))
+                    }
+                    className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[14px] font-semibold text-[#1c2423] mb-1.5">
+                    Min. duration (months)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={w.minRentalMonths ?? ''}
+                    onChange={(e) =>
+                      setListWizard((prev) => ({
+                        ...prev,
+                        minRentalMonths: e.target.value === '' ? '' : Number(e.target.value),
+                      }))
+                    }
+                    placeholder="Optional"
+                    className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] placeholder-gray-400 focus:border-brand focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
           )}
           {w.step === 4 && (
@@ -596,8 +993,8 @@ export function ListRoomPage() {
                   <Check size={16} /> {w.isOwner ? 'Verified Owner Post' : 'Direct Tenant Post'}
                 </p>
                 <p className="text-[13px] text-[#606866] mt-0.5">
-                  {w.photos.length} shared room photos · {formatVacancy(w.vacancy)} · Hovering card
-                  preview below
+                  {w.photos.length} shared room photos · {formatVacancy(w.vacancy)} (max{' '}
+                  {w.maxOccupancy}) · Hovering card preview below
                 </p>
               </div>
               <div className="max-w-[440px]">
@@ -613,8 +1010,15 @@ export function ListRoomPage() {
                     city: w.city,
                     locality: w.locality,
                     district: w.district,
-                    price: w.price,
-                    vacancy: w.vacancy,
+                    price:
+                      w.pricingMode === 'TOTAL_UNIT'
+                        ? Math.round(
+                            (Number(w.totalMonthlyRent) || 0) / Math.max(1, Number(w.maxOccupancy) || 1)
+                          )
+                        : Number(w.price) || 0,
+                    deposit: Number(w.securityDeposit) || 0,
+                    brokerageCharge: Number(w.brokerageCharge) || 0,
+                    vacancy: Number(w.vacancy) || 1,
                     gender: w.gender,
                     furnishing: w.furnishing,
                     distance: 1.0,
@@ -636,6 +1040,57 @@ export function ListRoomPage() {
                     tone: 'bg-gray-200',
                   }}
                 />
+              </div>
+              <div className="rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] p-4 space-y-2 text-[13px] text-[#525c59]">
+                <p className="font-bold text-[#1c2423] text-[14px]">Summary before publishing</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <p>
+                    <strong className="text-[#1c2423]">Category &amp; Type:</strong> {w.category} ·{' '}
+                    {w.roomType}
+                  </p>
+                  <p>
+                    <strong className="text-[#1c2423]">Pricing:</strong>{' '}
+                    {w.pricingMode === 'TOTAL_UNIT'
+                      ? `Total Unit (${formatINR(w.totalMonthlyRent)}/mo)`
+                      : `Per Head (${formatINR(w.price)}/mo)`}
+                  </p>
+                  <p>
+                    <strong className="text-[#1c2423]">Occupancy:</strong> {w.vacancy} available /{' '}
+                    {w.maxOccupancy} max
+                  </p>
+                  <p>
+                    <strong className="text-[#1c2423]">Deposit / Brokerage:</strong>{' '}
+                    {formatINR(w.securityDeposit || 0)} / {formatINR(w.brokerageCharge || 0)}
+                  </p>
+                  {(Number(w.maintenanceCharge) > 0 || Number(w.otherCharges) > 0) && (
+                    <p>
+                      <strong className="text-[#1c2423]">Maintenance / Other:</strong>{' '}
+                      {formatINR(w.maintenanceCharge || 0)} / {formatINR(w.otherCharges || 0)}
+                    </p>
+                  )}
+                  <p>
+                    <strong className="text-[#1c2423]">Available:</strong> {w.availableFrom}
+                    {w.minRentalMonths ? ` (Min ${w.minRentalMonths} mo)` : ''}
+                  </p>
+                  {w.nearCollege && (
+                    <p>
+                      <strong className="text-[#1c2423]">Nearby College:</strong> {w.nearCollege}
+                    </p>
+                  )}
+                  {w.landmarksText && (
+                    <p>
+                      <strong className="text-[#1c2423]">Landmarks:</strong> {w.landmarksText}
+                    </p>
+                  )}
+                  {w.houseRulesText && (
+                    <p className="sm:col-span-2">
+                      <strong className="text-[#1c2423]">House Rules:</strong> {w.houseRulesText}
+                    </p>
+                  )}
+                  <p className="sm:col-span-2">
+                    <strong className="text-[#1c2423]">Private Address:</strong> {w.exactAddress}
+                  </p>
+                </div>
               </div>
             </div>
           )}
