@@ -11,6 +11,7 @@ import { AddressAutocomplete } from './AddressAutocomplete';
 export interface LocationPinValue {
   city: string;
   locality: string;
+  district?: string;
   approxLat: number | null;
   approxLng: number | null;
 }
@@ -19,6 +20,7 @@ export interface LocationPinPickerProps {
   value: LocationPinValue;
   onChange: (next: Partial<LocationPinValue>) => void;
   tone?: 'rooms' | 'mess';
+  showDistrict?: boolean;
   nearLat?: number | null;
   nearLng?: number | null;
 }
@@ -53,6 +55,7 @@ export function LocationPinPicker({
   value,
   onChange,
   tone = 'rooms',
+  showDistrict = true,
   nearLat = null,
   nearLng = null,
 }: LocationPinPickerProps) {
@@ -61,6 +64,8 @@ export function LocationPinPicker({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   const [pinningGps, setPinningGps] = useState(false);
   const [resolvingAddress, setResolvingAddress] = useState(false);
@@ -87,15 +92,19 @@ export function LocationPinPicker({
     try {
       const resolved = await reverseGeocode(lat, lng);
       if (resolved) {
+        const cur = valueRef.current;
+        const resolvedCity = resolved.city?.trim() || cur.city;
+        const resolvedLocality = resolved.locality?.trim() || cur.locality;
+        const resolvedDistrict =
+          resolved.district?.trim() || resolved.city?.trim() || cur.district || '';
         onChangeRef.current({
-          approxLat: Number.isFinite(resolved.lat) ? resolved.lat : lat,
-          approxLng: Number.isFinite(resolved.lng) ? resolved.lng : lng,
-          city: resolved.city?.trim() || value.city,
-          locality: resolved.locality?.trim() || value.locality,
+          city: resolvedCity,
+          locality: resolvedLocality,
+          district: resolvedDistrict,
         });
       }
     } catch {
-      // Keep manual city/locality editable if backend reverseGeocode is unreachable
+      // Keep manual city/locality/district editable if backend reverseGeocode is unreachable
     } finally {
       setResolvingAddress(false);
     }
@@ -194,11 +203,18 @@ export function LocationPinPicker({
   const handleSelectSuggestion = (place: PlaceSuggestion) => {
     if (!isWithinIndiaBounds(place.lat, place.lng)) return;
     setStatusMessage('');
+    const isDistrict = place.resultType === 'DISTRICT';
     onChange({
       approxLat: place.lat,
       approxLng: place.lng,
       city: place.city || value.city,
-      locality: place.locality || place.title || value.locality,
+      locality: isDistrict
+        ? value.locality
+        : place.locality || place.title || value.locality,
+      district:
+        place.district ||
+        place.city ||
+        (isDistrict ? place.title : value.district || ''),
     });
     if (mapRef.current) {
       mapRef.current.flyTo({ center: [place.lng, place.lat], zoom: 15, duration: 500 });
@@ -259,6 +275,8 @@ export function LocationPinPicker({
         nearLng={value.approxLng ?? nearLng}
         placeholder="Search area, landmark, or society (e.g. Wakad, Hinjawadi, Pimpri)…"
         onSelect={handleSelectSuggestion}
+        onUseCurrentLocation={handlePinGps}
+        locating={pinningGps}
         ariaLabel="Search area or landmark to jump map pin"
       />
 
@@ -273,7 +291,7 @@ export function LocationPinPicker({
 
       {statusMessage && <p className="text-[12.5px] font-medium text-[#902e23]">{statusMessage}</p>}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className={`grid grid-cols-1 ${showDistrict ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
         <div>
           <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
             Locality / Neighbourhood *
@@ -298,6 +316,20 @@ export function LocationPinPicker({
             className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none"
           />
         </div>
+        {showDistrict && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">
+              District
+            </label>
+            <input
+              type="text"
+              value={value.district || ''}
+              onChange={(e) => onChange({ district: e.target.value })}
+              placeholder="e.g. Pune"
+              className="w-full h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] font-medium text-[#1c2423] focus:border-brand focus:outline-none"
+            />
+          </div>
+        )}
       </div>
 
       <p className="text-[11.5px] text-[#606866]">

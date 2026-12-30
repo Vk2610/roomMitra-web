@@ -117,16 +117,21 @@ export function AuthPage() {
             }),
           450,
         );
-        // Registration auto-issues 6-digit phone OTP -> keep on AuthPage to verify phone
+        // Registration succeeds immediately without trapping user if SMS OTP is disabled in prod
+        const alreadyVerified = Boolean(payload?.user?.phoneVerified);
         await completeAuth(
           payload,
-          `Account created! Verify the 6-digit OTP sent to ${payload.user.phone || cleanPhone}.`,
-          { stayOnAuth: true },
+          alreadyVerified
+            ? `Welcome to RoomMitra, ${payload.user.name}!`
+            : 'Account created! Verify your phone via OTP or skip to start browsing.',
+          { stayOnAuth: !alreadyVerified },
         );
-        setPhone(payload.user.phone || cleanPhone);
-        setOtpDigits(['', '', '', '', '', '']);
-        setPhoneCooldown(60);
-        setView('verify-phone');
+        if (!alreadyVerified) {
+          setPhone(payload.user.phone || cleanPhone);
+          setOtpDigits(['', '', '', '', '', '']);
+          setPhoneCooldown(60);
+          setView('verify-phone');
+        }
       } else {
         const payload = await runWithLoader(
           () => api.loginUser(email.trim().toLowerCase(), password),
@@ -244,7 +249,7 @@ export function AuthPage() {
           <button onClick={navigateBack} className="market-link">
             <ArrowLeft size={18} /> Back
           </button>
-          <span>{city} · Verified</span>
+          <span>{city ? `${city} · Verified` : 'Verified'}</span>
         </div>
         <div className="auth-guide">
           <p>One account for Web &amp; Mobile App</p>
@@ -523,22 +528,27 @@ export function AuthPage() {
                     {loading ? 'Verifying…' : 'Verify & Continue'}
                   </button>
                 </form>
-                <div className="flex items-center justify-between text-[13px]">
-                  <button
-                    type="button"
-                    disabled={phoneCooldown > 0 || loading}
-                    onClick={handleResendPhoneOtp}
-                    className="font-semibold text-[#1c2423] underline disabled:opacity-40"
-                  >
-                    {phoneCooldown > 0 ? `Resend OTP in ${phoneCooldown}s` : 'Resend OTP'}
-                  </button>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <button
+                      type="button"
+                      disabled={phoneCooldown > 0 || loading}
+                      onClick={handleResendPhoneOtp}
+                      className="font-semibold text-[#1c2423] underline disabled:opacity-40"
+                    >
+                      {phoneCooldown > 0 ? `Resend OTP in ${phoneCooldown}s` : 'Resend OTP'}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => navigateTo('home', { replace: true })}
-                    className="font-semibold text-[#606866] hover:text-[#1c2423]"
+                    className="w-full h-11 rounded-lg border border-[#c6cfcb] bg-white text-[14px] font-semibold text-[#1c2423] hover:border-brand inline-flex items-center justify-center gap-1.5"
                   >
-                    Skip for now <ArrowRight size={16} />
+                    Skip for now — Continue to RoomMitra <ArrowRight size={16} />
                   </button>
+                  <p className="text-[12px] text-[#606866] text-center">
+                    If SMS OTP is unavailable, you can skip now and verify later from Profile.
+                  </p>
                 </div>
               </div>
             )}

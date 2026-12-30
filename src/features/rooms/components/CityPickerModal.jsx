@@ -77,6 +77,8 @@ export function CityPickerModal() {
             setActiveModal(null);
             showToast(`Location switched to ${place.title}`);
           }}
+          onUseCurrentLocation={handleUseGpsLocation}
+          locating={locating}
         />
 
         <button

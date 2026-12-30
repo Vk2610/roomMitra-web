@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import {
   formatINR,
+  formatRoomLocationLine,
   formatVacancy,
   formatVacancyShort,
   getListingPhotos,
@@ -97,7 +98,7 @@ function DiscoveryCard({ item, compact = false, showFurnishing = true, isPreview
       </div>
       {!compact && (
         <p>
-          {[item.locality, item.city || city].filter(Boolean).join(', ')} · {item.distance} km
+          {formatRoomLocationLine(item.locality, item.city || city, item.district)} · {item.distance} km
         </p>
       )}
       <p>{details.filter(Boolean).join(' · ')}</p>
@@ -228,7 +229,7 @@ function StandardCard({ item, showFurnishing = true, isPreview = false }) {
             <p className="text-[13px] text-gray-500 flex items-center gap-1.5 mt-1">
               <MapPin size={16} strokeWidth={2} />
               <span className="truncate">
-                {item.locality}, {city} · {item.distance} km
+                {formatRoomLocationLine(item.locality, item.city || city, item.district)} · {item.distance} km
               </span>
             </p>
           </div>

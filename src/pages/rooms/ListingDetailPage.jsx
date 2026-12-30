@@ -3,7 +3,12 @@ import { AmenityIcon } from '../../components/ui/AmenityIcon';
 import { CallContactButton } from '../../components/ui/CallContactButton';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
-import { formatINR, formatVacancy, getListingPhotos } from '../../lib/formatters';
+import {
+  formatINR,
+  formatRoomLocationLine,
+  formatVacancy,
+  getListingPhotos,
+} from '../../lib/formatters';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
 import {
   ErrorState,
@@ -74,7 +79,7 @@ export function ListingDetailPage() {
     return <SkeletonPage variant="detail" message="Loading room details" />;
   }
   const isRefetchingDetail = Boolean(detailLoading && detailData?.id === item.id);
-  const isOwnListing = Boolean(user && item.owner?.id && user.id === item.owner.id);
+  const isOwnListing = Boolean(user?.id && item.owner?.id && user.id === item.owner.id);
   const photos = getListingPhotos(item);
   const slideIdx = detailSlide % Math.max(1, photos.length);
   const activePhoto = photos[slideIdx] || { label: item.title, kind: 'room' };
@@ -122,7 +127,8 @@ export function ListingDetailPage() {
             {item.title}
           </h1>
           <p className="text-[14px] text-[#606866] flex items-center gap-1.5 mt-1.5">
-            <MapPin size={16} strokeWidth={2} /> {item.locality}, {item.city || city} ·{' '}
+            <MapPin size={16} strokeWidth={2} />{' '}
+            {formatRoomLocationLine(item.locality, item.city || city, item.district)} ·{' '}
             {item.distance} km from center
           </p>
           {item.exactAddress ? (
@@ -569,16 +575,12 @@ function SummaryCard({
             >
               Log in and schedule a visit to unlock contact details.
             </button>
-          ) : item.owner.contactPhone ? (
+          ) : (
             <CallContactButton
               phone={item.owner.contactPhone}
               roleLabel={item.postedByRole === 'TENANT' ? 'Call Tenant' : 'Call Owner'}
               compact
             />
-          ) : (
-            <p className="text-[12.5px] text-[#606866]">
-              Phone number unlocks once your visit booking is confirmed.
-            </p>
           )}
         </div>
       </div>

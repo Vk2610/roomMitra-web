@@ -1,5 +1,10 @@
 import { API_BASE_URL } from './env';
-import { ApiError, type GraphQlErrorCode } from './graphqlClient';
+import {
+  ApiError,
+  notifyRateLimited,
+  notifyUnauthenticated,
+  type GraphQlErrorCode,
+} from './graphqlClient';
 import { getAccessToken } from './tokenStorage';
 
 export interface MediaUploadResponse {
@@ -27,11 +32,19 @@ export interface ElectricityBillUploadResponse {
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png']);
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png']);
 const BILL_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+const BILL_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png']);
+
+function getFileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot).toLowerCase() : '';
+}
 
 function validateFiles(
   files: File[],
   allowedMimes: Set<string>,
+  allowedExtensions: Set<string>,
   minCount: number,
   maxCount: number,
   label: string
@@ -48,9 +61,24 @@ function validateFiles(
     if (file.size > MAX_FILE_SIZE_BYTES) {
       throw new ApiError(`"${file.name}" exceeds the 5 MB file size limit.`, 'VALIDATION_ERROR');
     }
-    if (file.type && !allowedMimes.has(file.type.toLowerCase())) {
+    const mime = (file.type || '').toLowerCase();
+    const ext = getFileExtension(file.name || '');
+    if (mime) {
+      if (!allowedMimes.has(mime)) {
+        throw new ApiError(
+          `"${file.name}" has an unsupported format (${file.type}). Only ${label} are allowed.`,
+          'VALIDATION_ERROR'
+        );
+      }
+    } else if (!ext || !allowedExtensions.has(ext)) {
       throw new ApiError(
-        `"${file.name}" has an unsupported format (${file.type}).`,
+        `"${file.name}" has an unsupported file extension. Only ${label} are allowed.`,
+        'VALIDATION_ERROR'
+      );
+    }
+    if (ext === '.webp') {
+      throw new ApiError(
+        `"${file.name}" is WebP, which is not supported. Please choose a JPEG or PNG file.`,
         'VALIDATION_ERROR'
       );
     }
@@ -101,35 +129,41 @@ async function postMultipart<T>(endpointPath: string, formData: FormData): Promi
         : 'VALIDATION_ERROR');
     const message =
       (body?.message as string | undefined) || `Upload failed (HTTP ${response.status}).`;
-    throw new ApiError(message, code, body?.timestamp as string | undefined, response.status);
+    const err = new ApiError(message, code, body?.timestamp as string | undefined, response.status);
+    if (code === 'UNAUTHENTICATED') {
+      notifyUnauthenticated(err);
+    } else if (code === 'RATE_LIMITED') {
+      notifyRateLimited(err);
+    }
+    throw err;
   }
 
   return body as unknown as T;
 }
 
 export async function uploadRoomPhotos(files: File[]): Promise<BatchPhotoUploadResponse> {
-  validateFiles(files, IMAGE_MIME_TYPES, 1, 4, 'JPEG or PNG room photos');
+  validateFiles(files, IMAGE_MIME_TYPES, IMAGE_EXTENSIONS, 1, 4, 'JPEG or PNG room photos');
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file, file.name));
   return postMultipart<BatchPhotoUploadResponse>('/api/uploads/room-photos', formData);
 }
 
 export async function uploadMessPhotos(files: File[]): Promise<BatchPhotoUploadResponse> {
-  validateFiles(files, IMAGE_MIME_TYPES, 1, 4, 'JPEG or PNG meal photos');
+  validateFiles(files, IMAGE_MIME_TYPES, IMAGE_EXTENSIONS, 1, 4, 'JPEG or PNG meal photos');
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file, file.name));
   return postMultipart<BatchPhotoUploadResponse>('/api/uploads/mess-photos', formData);
 }
 
 export async function uploadProfilePhoto(file: File): Promise<MediaUploadResponse> {
-  validateFiles([file], IMAGE_MIME_TYPES, 1, 1, 'JPEG or PNG profile photo');
+  validateFiles([file], IMAGE_MIME_TYPES, IMAGE_EXTENSIONS, 1, 1, 'JPEG or PNG profile photo');
   const formData = new FormData();
   formData.append('file', file, file.name);
   return postMultipart<MediaUploadResponse>('/api/uploads/profile-photo', formData);
 }
 
 export async function uploadElectricityBill(file: File): Promise<ElectricityBillUploadResponse> {
-  validateFiles([file], BILL_MIME_TYPES, 1, 1, 'PDF, JPEG, or PNG electricity bill');
+  validateFiles([file], BILL_MIME_TYPES, BILL_EXTENSIONS, 1, 1, 'PDF, JPEG, or PNG electricity bill');
   const formData = new FormData();
   formData.append('file', file, file.name);
   return postMultipart<ElectricityBillUploadResponse>('/api/uploads/electricity-bill', formData);

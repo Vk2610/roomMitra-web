@@ -19,7 +19,12 @@ import { SiteFooter } from '../components/layout/SiteFooter';
 import { BrandSelect } from '../components/ui/BrandSelect';
 import { RoomPhotoVisual } from '../components/ui/RoomVisual';
 import { ErrorState, Skeleton, SkeletonCard, SkeletonImage } from '../components/ui/skeleton';
-import { formatINR, formatVacancyShort, getListingPhotos } from '../lib/formatters';
+import {
+  formatINR,
+  formatRoomLocationLine,
+  formatVacancyShort,
+  getListingPhotos,
+} from '../lib/formatters';
 import { useAppState } from '../store/AppStateContext';
 import '../theme/site.css';
 
@@ -174,6 +179,7 @@ export function SiteHomePage() {
     messError,
     setActiveModal,
     setMessSearchDraft,
+    setMessSearchQuery,
     setMessDietFilter,
     setMessDetailModal,
     refreshHomeFeed,
@@ -248,10 +254,19 @@ export function SiteHomePage() {
     if (messPlace && messPlace.title === clean) {
       selectPlaceSuggestion(messPlace);
       setMessSearchDraft('');
+      setMessSearchQuery?.('');
       setMessDietFilter(messDiet);
-      refreshMesses(null, '', messDiet, { lat: messPlace.lat, lng: messPlace.lng, radiusKm: 20 });
+      const isDistrict = messPlace.resultType === 'DISTRICT';
+      refreshMesses(null, '', messDiet, {
+        scope: isDistrict ? 'DISTRICT' : 'LOCALITY',
+        district: messPlace.district || messPlace.city || (isDistrict ? messPlace.title : null),
+        lat: messPlace.lat,
+        lng: messPlace.lng,
+        radiusKm: isDistrict ? null : 20,
+      });
     } else {
       setMessSearchDraft(clean);
+      setMessSearchQuery?.(clean);
       setMessDietFilter(messDiet);
       refreshMesses(activeLocation, clean, messDiet);
     }
@@ -400,9 +415,11 @@ export function SiteHomePage() {
                         selectPlaceSuggestion(place);
                       }}
                       onFreeTextSubmit={(raw) => {
-                        setMessSearchDraft(raw);
+                        const clean = raw.trim();
+                        setMessSearchDraft(clean);
+                        setMessSearchQuery?.(clean);
                         setMessDietFilter(messDiet);
-                        refreshMesses(activeLocation, raw, messDiet);
+                        refreshMesses(activeLocation, clean, messDiet);
                         navigateTo('mess');
                       }}
                       onUseCurrentLocation={() => {
@@ -637,8 +654,7 @@ export function SiteHomePage() {
                       <p className="rm-hp-prop-loc">
                         <MapPin size={13} aria-hidden="true" />
                         <span>
-                          {item.locality}
-                          {item.city || city ? `, ${item.city || city}` : ''}
+                          {formatRoomLocationLine(item.locality, item.city || city, item.district)}
                         </span>
                       </p>
 

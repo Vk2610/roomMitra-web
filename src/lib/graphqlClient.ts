@@ -51,10 +51,24 @@ export interface GraphQlRequestOptions {
 }
 
 type UnauthenticatedHandler = (error: ApiError) => void;
+type RateLimitedHandler = (error: ApiError) => void;
 let globalUnauthenticatedHandler: UnauthenticatedHandler | null = null;
+let globalRateLimitedHandler: RateLimitedHandler | null = null;
 
 export function setUnauthenticatedHandler(handler: UnauthenticatedHandler | null): void {
   globalUnauthenticatedHandler = handler;
+}
+
+export function setRateLimitedHandler(handler: RateLimitedHandler | null): void {
+  globalRateLimitedHandler = handler;
+}
+
+export function notifyUnauthenticated(error: ApiError): void {
+  globalUnauthenticatedHandler?.(error);
+}
+
+export function notifyRateLimited(error: ApiError): void {
+  globalRateLimitedHandler?.(error);
 }
 
 export async function graphqlRequest<TData, TVariables = Record<string, unknown>>(
@@ -88,19 +102,21 @@ export async function graphqlRequest<TData, TVariables = Record<string, unknown>
 
   if (response.status === 401) {
     const err = new ApiError('Authentication required.', 'UNAUTHENTICATED', undefined, 401);
-    if (!options.skipUnauthenticatedHandler) {
+    if (!options.skipAuth && !options.skipUnauthenticatedHandler) {
       globalUnauthenticatedHandler?.(err);
     }
     throw err;
   }
 
   if (response.status === 429) {
-    throw new ApiError(
+    const err = new ApiError(
       'Too many requests. Please wait a moment and try again.',
       'RATE_LIMITED',
       undefined,
       429
     );
+    globalRateLimitedHandler?.(err);
+    throw err;
   }
 
   let payload: GraphQlResponse<TData>;
@@ -124,8 +140,10 @@ export async function graphqlRequest<TData, TVariables = Record<string, unknown>
       first.extensions?.timestamp,
       response.status
     );
-    if (code === 'UNAUTHENTICATED' && !options.skipUnauthenticatedHandler) {
+    if (code === 'UNAUTHENTICATED' && !options.skipAuth && !options.skipUnauthenticatedHandler) {
       globalUnauthenticatedHandler?.(err);
+    } else if (code === 'RATE_LIMITED') {
+      globalRateLimitedHandler?.(err);
     }
     throw err;
   }

@@ -6,6 +6,7 @@ import * as messApi from '../../features/mess/api/messApi';
 
 export function ConfirmDeleteModal() {
   const {
+    activeLocation,
     city,
     activeModal,
     setActiveModal,
@@ -59,8 +60,8 @@ export function ConfirmDeleteModal() {
                 setDeleteTarget(null);
                 await Promise.allSettled([
                   refreshAuthenticatedData(),
-                  refreshHomeFeed(city, 'All'),
-                  refreshMesses(city, '', 'All'),
+                  refreshHomeFeed(activeLocation || city, 'All'),
+                  refreshMesses(activeLocation || city, '', 'All'),
                 ]);
                 showToast('Listing deleted');
               } catch (err) {

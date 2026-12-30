@@ -31,7 +31,7 @@ export async function registerAccount(input: RegisterInput): Promise<AuthPayload
       }
     }`,
     { input },
-    { skipAuth: true }
+    { skipAuth: true, skipUnauthenticatedHandler: true }
   );
   return data.register;
 }
@@ -46,7 +46,7 @@ export async function loginUser(email: string, password: string): Promise<AuthPa
       }
     }`,
     { email, password },
-    { skipAuth: true }
+    { skipAuth: true, skipUnauthenticatedHandler: true }
   );
   return data.login;
 }
@@ -96,7 +96,7 @@ export async function requestPasswordReset(email: string): Promise<boolean> {
   const data = await graphqlRequest<{ requestPasswordReset: boolean }, { email: string }>(
     `mutation RequestPasswordReset($email: String!) { requestPasswordReset(email: $email) }`,
     { email },
-    { skipAuth: true }
+    { skipAuth: true, skipUnauthenticatedHandler: true }
   );
   return data.requestPasswordReset;
 }
@@ -110,11 +110,11 @@ export async function resetPassword(
     { resetPassword: boolean },
     { email: string; otp: string; newPassword: string }
   >(
-    `mutation ResetPassword($email: String!, $otp: String!, $newPassword: String!) {
+    `mutation ResetPassword($email: String!, $otp: String!, $newPassword: string!) {
       resetPassword(email: $email, otp: $otp, newPassword: $newPassword)
     }`,
     { email, otp, newPassword },
-    { skipAuth: true }
+    { skipAuth: true, skipUnauthenticatedHandler: true }
   );
   return data.resetPassword;
 }

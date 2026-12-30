@@ -1,4 +1,4 @@
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, MapPin, Search } from 'lucide-react';
 import { DiscoveryBar } from '../../components/layout/Navbar';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
@@ -21,6 +21,9 @@ export function ResultsPage() {
     searchTotalCount,
     searchHasMore,
     searchQuery,
+    searchScope,
+    searchDistrict,
+    expandSearchToDistrict,
     searchLoading,
     searchLoadingMore,
     searchHasLoaded,
@@ -35,7 +38,14 @@ export function ResultsPage() {
     navigateBack,
   } = useAppState();
 
-  const areaLabel = searchQuery || locationLabel || (city ? `All ${city}` : 'Nearby Areas');
+  const areaLabel =
+    searchScope === 'DISTRICT' && searchDistrict
+      ? `${searchDistrict} district`
+      : searchQuery || locationLabel || (city ? `All ${city}` : 'Nearby Areas');
+  const showDistrictExpansionChip =
+    searchScope === 'LOCALITY' &&
+    Boolean(searchDistrict) &&
+    typeof expandSearchToDistrict === 'function';
 
   const results = searchResults;
   const isInitialLoading = Boolean(searchLoading && (!searchHasLoaded || results.length === 0));
@@ -70,6 +80,18 @@ export function ResultsPage() {
             </button>
           ))}
         </div>
+        {showDistrictExpansionChip && (
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => expandSearchToDistrict(searchDistrict)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#0f513c]/30 bg-[#eff6f3] px-3.5 py-1.5 text-[13px] font-semibold text-[#0f513c] hover:bg-[#e1efe9] transition-colors"
+            >
+              <MapPin size={14} aria-hidden="true" />
+              <span>Show all listings in {searchDistrict} district</span>
+            </button>
+          </div>
+        )}
         <div className="section-line">
           <h1>
             {isInitialLoading ? (

@@ -1,6 +1,7 @@
 import { LocateFixed, MapPin, Search, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { fetchPlaceSuggestions } from '../../lib/geo';
+import { ApiError } from '../../lib/graphqlClient';
 import type { PlaceSuggestion } from '../../types/geo';
 
 export interface AddressAutocompleteProps {
@@ -61,6 +62,7 @@ export function AddressAutocomplete({
   const [items, setItems] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [rateLimited, setRateLimited] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -88,18 +90,20 @@ export function AddressAutocomplete({
   const loaderFnRef = useRef(fetchSuggestions);
   loaderFnRef.current = fetchSuggestions;
 
-  // Debounced backend Geoapify proxy query (350 ms, min 3 chars, race-condition safe)
+  // Debounced backend Geoapify proxy query (350 ms, min 3 chars, max 120 chars, race-condition safe)
   useEffect(() => {
-    const trimmed = input.trim();
+    const trimmed = input.trim().slice(0, 120);
     if (trimmed.length < 3 || trimmed === lastSelectedTextRef.current) {
       setItems([]);
       setLoading(false);
+      setRateLimited(false);
       return;
     }
 
     const seq = ++reqSeqRef.current;
     const timer = window.setTimeout(async () => {
       setLoading(true);
+      setRateLimited(false);
       try {
         const fn = loaderFnRef.current ?? fetchPlaceSuggestions;
         const res = await fn({
@@ -112,9 +116,12 @@ export function AddressAutocomplete({
           setItems(Array.isArray(res) ? res : []);
           setActiveIndex(-1);
         }
-      } catch {
+      } catch (err) {
         if (seq === reqSeqRef.current) {
           setItems([]);
+          if (err instanceof ApiError && err.errorCode === 'RATE_LIMITED') {
+            setRateLimited(true);
+          }
         }
       } finally {
         if (seq === reqSeqRef.current) {
@@ -183,6 +190,7 @@ export function AddressAutocomplete({
         <input
           type="text"
           value={input}
+          maxLength={120}
           autoFocus={autoFocus}
           aria-label={ariaLabel}
           onFocus={() => setOpen(true)}
@@ -250,7 +258,13 @@ export function AddressAutocomplete({
             </div>
           )}
 
-          {!loading && input.trim().length >= 3 && items.length === 0 && (
+          {!loading && rateLimited && (
+            <div className="px-3.5 py-2.5 text-[12.5px] text-[#902e23]">
+              Too many location requests. Please wait a moment and try again.
+            </div>
+          )}
+
+          {!loading && !rateLimited && input.trim().length >= 3 && items.length === 0 && (
             <div className="px-3.5 py-2.5 text-[12.5px] text-[#606866]">
               {onFreeTextSubmit
                 ? 'No matching areas found. Press Enter to search directly.'
@@ -259,46 +273,60 @@ export function AddressAutocomplete({
           )}
 
           {!loading &&
-            items.map((place, idx) => (
-              <button
-                key={`${place.source}-${place.placeId}-${idx}`}
-                type="button"
-                role="option"
-                aria-selected={idx === activeIndex}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleChoose(place);
-                }}
-                className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#f7f8f8] transition-colors ${
-                  idx === activeIndex ? accentActiveBg : ''
-                }`}
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <MapPin
-                    size={15}
-                    className={`mt-0.5 shrink-0 ${
-                      place.source === 'LOCAL_AREA' ? accentText : 'text-[#606866]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-semibold text-[#1c2423]">
-                      {place.title}
-                    </p>
-                    {place.subtitle && (
-                      <p className="truncate text-[12px] text-[#606866]">{place.subtitle}</p>
+            items.map((place, idx) => {
+              const isDistrict = place.resultType === 'DISTRICT';
+              const showCount =
+                place.source === 'LOCAL_AREA' &&
+                place.activeListingCount != null &&
+                place.activeListingCount > 0;
+              return (
+                <button
+                  key={`${place.source}-${place.placeId}-${idx}`}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === activeIndex}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleChoose(place);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#f7f8f8] transition-colors ${
+                    idx === activeIndex ? accentActiveBg : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <MapPin
+                      size={15}
+                      className={`mt-0.5 shrink-0 ${
+                        place.source === 'LOCAL_AREA' ? accentText : 'text-[#606866]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] font-semibold text-[#1c2423]">
+                        {place.title}
+                      </p>
+                      {place.subtitle && (
+                        <p className="truncate text-[12px] text-[#606866]">{place.subtitle}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isDistrict && (
+                      <span className="rounded-md border border-[#d5dbd8] bg-[#f7f8f8] px-2 py-0.5 text-[11px] font-semibold text-[#525c59]">
+                        District
+                      </span>
+                    )}
+                    {showCount && (
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${accentBadgeBg}`}
+                      >
+                        {place.activeListingCount} listings
+                      </span>
                     )}
                   </div>
-                </div>
-                {place.source === 'LOCAL_AREA' && place.activeListingCount != null && (
-                  <span
-                    className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${accentBadgeBg}`}
-                  >
-                    {place.activeListingCount} listings
-                  </span>
-                )}
-              </button>
-            ))}
+                </button>
+              );
+            })}
         </div>
       )}
     </div>

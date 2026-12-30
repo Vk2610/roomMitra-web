@@ -25,7 +25,7 @@ function isSchemaArgError(err: unknown): boolean {
 }
 
 const SLIM_ROOM_CARD_FIELDS = `
-  id title category roomType postedByRole city locality nearCollege
+  id title category roomType postedByRole city locality district nearCollege
   pricingMode totalMonthlyRent perHeadRent monthlyRent
   maxOccupancy availableOccupancy preferredFor furnishing
   amenities distanceKm verified avgRating reviewCount status isSaved
@@ -36,7 +36,7 @@ const SLIM_ROOM_CARD_FIELDS = `
 `;
 
 const FULL_ROOM_DETAIL_FIELDS = `
-  id title category roomType postedByRole city locality nearCollege
+  id title category roomType postedByRole city locality district nearCollege
   pricingMode totalMonthlyRent perHeadRent monthlyRent
   securityDeposit brokerageCharge maintenanceCharge otherCharges
   maxOccupancy availableOccupancy preferredFor furnishing
@@ -50,6 +50,7 @@ const FULL_ROOM_DETAIL_FIELDS = `
 
 export interface FetchHomeFeedParams {
   city?: string | null;
+  district?: string | null;
   userLat?: number | null;
   userLng?: number | null;
   radiusKm?: number | null;
@@ -66,6 +67,7 @@ export async function fetchHomeFeed(
       : { city: cityOrParams ?? null, category: categoryArg };
 
   const city = params.city ?? null;
+  const district = params.district ?? null;
   const userLat =
     typeof params.userLat === 'number' && Number.isFinite(params.userLat) ? params.userLat : null;
   const userLng =
@@ -81,6 +83,7 @@ export async function fetchHomeFeed(
       { homeFeed: HomeFeedPayload },
       {
         city?: string | null;
+        district?: string | null;
         userLat?: number | null;
         userLng?: number | null;
         radiusKm?: number | null;
@@ -89,6 +92,7 @@ export async function fetchHomeFeed(
     >(
       `query HomeFeed(
         $city: String
+        $district: String
         $userLat: Float
         $userLng: Float
         $radiusKm: Float
@@ -96,6 +100,7 @@ export async function fetchHomeFeed(
       ) {
         homeFeed(
           city: $city
+          district: $district
           userLat: $userLat
           userLng: $userLng
           radiusKm: $radiusKm
@@ -109,11 +114,12 @@ export async function fetchHomeFeed(
           recentlyAdded { ${SLIM_ROOM_CARD_FIELDS} }
         }
       }`,
-      { city, userLat, userLng, radiusKm, category }
+      { city, district, userLat, userLng, radiusKm, category }
     );
     return data.homeFeed;
   } catch (err) {
-    if (isSchemaArgError(err) && city) {
+    if (isSchemaArgError(err) && (city || district)) {
+      const fallbackCity = city || district || '';
       const legacy = await graphqlRequest<
         { homeFeed: HomeFeedPayload },
         { city: string; category: PropertyCategory }
@@ -128,7 +134,7 @@ export async function fetchHomeFeed(
             recentlyAdded { ${SLIM_ROOM_CARD_FIELDS} }
           }
         }`,
-        { city, category }
+        { city: fallbackCity, category }
       );
       return legacy.homeFeed;
     }
@@ -136,14 +142,45 @@ export async function fetchHomeFeed(
   }
 }
 
-export async function fetchPopularAreas(city: string): Promise<AreaSummary[]> {
-  const data = await graphqlRequest<{ popularAreas: AreaSummary[] }, { city: string }>(
-    `query PopularAreas($city: String!) {
-      popularAreas(city: $city) { name subtitle activeListingCount }
-    }`,
-    { city }
-  );
-  return data.popularAreas;
+export interface FetchPopularAreasParams {
+  city?: string | null;
+  district?: string | null;
+}
+
+export async function fetchPopularAreas(
+  cityOrParams?: string | FetchPopularAreasParams | null
+): Promise<AreaSummary[]> {
+  const params: FetchPopularAreasParams =
+    typeof cityOrParams === 'object' && cityOrParams !== null
+      ? cityOrParams
+      : { city: cityOrParams ?? null };
+  const city = params.city ?? null;
+  const district = params.district ?? null;
+
+  try {
+    const data = await graphqlRequest<
+      { popularAreas: AreaSummary[] },
+      { city?: string | null; district?: string | null }
+    >(
+      `query PopularAreas($city: String, $district: String) {
+        popularAreas(city: $city, district: $district) { name subtitle activeListingCount }
+      }`,
+      { city, district }
+    );
+    return data.popularAreas;
+  } catch (err) {
+    if (isSchemaArgError(err) && (city || district)) {
+      const fallbackCity = city || district || '';
+      const legacy = await graphqlRequest<{ popularAreas: AreaSummary[] }, { city: string }>(
+        `query PopularAreasLegacy($city: String!) {
+          popularAreas(city: $city) { name subtitle activeListingCount }
+        }`,
+        { city: fallbackCity }
+      );
+      return legacy.popularAreas;
+    }
+    throw err;
+  }
 }
 
 export async function fetchRecentSearches(): Promise<string[]> {
@@ -229,6 +266,7 @@ export async function fetchMovingInCostEstimate(listingId: string): Promise<Movi
 
 export interface FetchMapRoomsParams {
   city?: string | null;
+  district?: string | null;
   radiusKm?: number | null;
   bounds?: MapViewportBounds | null;
   filters?: RoomSearchInput | null;
@@ -247,6 +285,7 @@ export async function fetchMapRooms(
   const bounds = params.bounds ?? null;
   const filters = params.filters ?? null;
   const city = params.city ?? null;
+  const district = params.district ?? null;
   const radiusKm = params.radiusKm ?? 20.0;
 
   if (bounds) {
@@ -269,23 +308,23 @@ export async function fetchMapRooms(
       });
       return data.mapRooms;
     } catch (err) {
-      if (!isSchemaArgError(err) || !city) throw err;
+      if (!isSchemaArgError(err) || (!city && !district)) throw err;
     }
   }
 
-  if (!city) return [];
+  if (!city && !district) return [];
 
   const data = await graphqlRequest<
     { mapRooms: MapRoomPin[] },
-    { city: string; radiusKm: number; filters?: RoomSearchInput | null }
+    { city?: string | null; district?: string | null; radiusKm: number; filters?: RoomSearchInput | null }
   >(
-    `query MapRooms($city: String!, $radiusKm: Float, $filters: RoomSearchInput) {
-      mapRooms(city: $city, radiusKm: $radiusKm, filters: $filters) {
+    `query MapRooms($city: String, $district: String, $radiusKm: Float, $filters: RoomSearchInput) {
+      mapRooms(city: $city, district: $district, radiusKm: $radiusKm, filters: $filters) {
         id title roomType locality pricingMode totalMonthlyRent perHeadRent monthlyRent
         maxOccupancy availableOccupancy distanceKm approxLat approxLng coverPhotoUrl
       }
     }`,
-    { city, radiusKm, filters }
+    { city, district, radiusKm, filters }
   );
   return data.mapRooms;
 }

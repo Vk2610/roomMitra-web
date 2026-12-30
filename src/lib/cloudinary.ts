@@ -16,11 +16,17 @@ export function getCloudinaryUrl(
 ): string {
   if (!url) return '';
   const trimmed = url.trim();
-  if (!trimmed.includes('res.cloudinary.com') || !trimmed.includes('/image/upload/')) {
+  if (!trimmed.includes('res.cloudinary.com')) {
     return trimmed;
   }
 
-  const marker = '/image/upload/';
+  const marker = trimmed.includes('/image/upload/')
+    ? '/image/upload/'
+    : trimmed.includes('/upload/')
+      ? '/upload/'
+      : '';
+  if (!marker) return trimmed;
+
   const idx = trimmed.indexOf(marker);
   if (idx === -1) return trimmed;
 

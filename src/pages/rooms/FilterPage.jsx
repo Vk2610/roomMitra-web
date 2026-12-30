@@ -306,7 +306,7 @@ export function FilterPage() {
                   <div className="min-w-0">
                     <p className="rm-filter-label">Verified listings only</p>
                     <p className="rm-filter-toggle-desc">
-                      Physically checked by RoomMitra {city}
+                      Physically checked by RoomMitra{city ? ` ${city}` : ''}
                     </p>
                   </div>
                 </div>

@@ -11,6 +11,7 @@ export interface DiscoveryRoomPin {
   id: string;
   title?: string;
   locality?: string;
+  perHeadRent?: number | null;
   price: number;
   approxLat?: number | null;
   approxLng?: number | null;
@@ -18,10 +19,12 @@ export interface DiscoveryRoomPin {
 
 export interface DiscoveryMessPin {
   id: string;
+  name?: string;
   title?: string;
   locality?: string;
+  monthlyTiffinRate?: number | null;
+  dailyRate?: number | null;
   price?: number | null;
-  monthlyPrice?: number | null;
   approxLat?: number | null;
   approxLng?: number | null;
 }
@@ -96,20 +99,23 @@ function buildRoomsGeoJson(pins: DiscoveryRoomPin[], show: boolean) {
               typeof r.approxLng === 'number' &&
               Number.isFinite(r.approxLng)
           )
-          .map((r) => ({
-            type: 'Feature' as const,
-            geometry: {
-              type: 'Point' as const,
-              coordinates: [r.approxLng as number, r.approxLat as number],
-            },
-            properties: {
-              id: r.id,
-              kind: 'ROOM',
-              price: r.price,
-              label: formatINR(r.price),
-              title: r.title || r.locality || 'Room',
-            },
-          }))
+          .map((r) => {
+            const rent = r.perHeadRent ?? r.price;
+            return {
+              type: 'Feature' as const,
+              geometry: {
+                type: 'Point' as const,
+                coordinates: [r.approxLng as number, r.approxLat as number],
+              },
+              properties: {
+                id: r.id,
+                kind: 'ROOM',
+                price: rent,
+                label: formatINR(rent),
+                title: r.title || r.locality || 'Room',
+              },
+            };
+          })
       : [],
   };
 }
@@ -127,7 +133,7 @@ function buildMessesGeoJson(pins: DiscoveryMessPin[], show: boolean) {
               Number.isFinite(m.approxLng)
           )
           .map((m) => {
-            const p = m.monthlyPrice ?? m.price ?? null;
+            const p = m.monthlyTiffinRate ?? m.price ?? m.dailyRate ?? null;
             return {
               type: 'Feature' as const,
               geometry: {
@@ -139,7 +145,7 @@ function buildMessesGeoJson(pins: DiscoveryMessPin[], show: boolean) {
                 kind: 'MESS',
                 price: p,
                 label: p ? formatINR(p) : 'Mess',
-                title: m.title || m.locality || 'Mess',
+                title: m.name || m.title || m.locality || 'Mess',
               },
             };
           })
@@ -501,6 +507,12 @@ export function DiscoveryMap({
 
     map.on('idle', () => {
       syncUnclusteredPills.current();
+    });
+
+    map.on('sourcedata', (e) => {
+      if ((e.sourceId === 'rooms' || e.sourceId === 'messes') && e.isSourceLoaded) {
+        syncUnclusteredPills.current();
+      }
     });
 
     const resizeObserver =

@@ -14,7 +14,7 @@ export interface CallContactButtonProps {
 export function CallContactButton({
   phone,
   roleLabel,
-  lockedMessage = 'Phone number unlocks once your visit booking is confirmed.',
+  lockedMessage = 'Phone number unlocks once the visit booking is confirmed.',
   compact = false,
   className = '',
 }: CallContactButtonProps) {

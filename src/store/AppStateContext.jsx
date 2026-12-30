@@ -8,7 +8,7 @@ import * as visitApi from '../features/visits/api/visitApi';
 import * as inboxApi from '../features/inbox/api/inboxApi';
 import * as notificationApi from '../features/notifications/api/notificationApi';
 import * as reviewReportApi from '../features/reviews/api/reviewReportApi';
-import { ApiError, setUnauthenticatedHandler } from '../lib/graphqlClient';
+import { ApiError, setRateLimitedHandler, setUnauthenticatedHandler } from '../lib/graphqlClient';
 import { fetchPlaceSuggestions, isWithinIndiaBounds, reverseGeocode } from '../lib/geo';
 import { stompManager } from '../lib/stompClient';
 import {
@@ -21,6 +21,7 @@ import {
   subscribeAuthSync,
 } from '../lib/tokenStorage';
 import {
+  buildGpsActiveLocation,
   distanceKm,
   locationStore,
   readCachedLocation,
@@ -127,6 +128,7 @@ export function createFreshListWizard(loc = null) {
     category: 'Rooms',
     city: loc?.city || '',
     locality: loc?.locality || '',
+    district: loc?.district || loc?.city || '',
     nearCollege: '',
     title: '',
     pricingMode: 'PER_HEAD',
@@ -215,6 +217,7 @@ export function AppStateProvider({ children }) {
   const [messes, setMesses] = useState([]);
   const [messDietFilter, setMessDietFilter] = useState('All');
   const [messSearchDraft, setMessSearchDraft] = useState('');
+  const [messSearchQuery, setMessSearchQuery] = useState('');
   const [messDetailModal, setMessDetailModal] = useState(null);
   const [messWizard, setMessWizard] = useState(() => createFreshMessWizard(readCachedLocation()));
 
@@ -222,6 +225,14 @@ export function AppStateProvider({ children }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
   const [searchCoords, setSearchCoords] = useState(null);
+  const [searchScope, setSearchScope] = useState(() => {
+    const cached = readCachedLocation();
+    return cached?.scope === 'DISTRICT' ? 'DISTRICT' : 'LOCALITY';
+  });
+  const [searchDistrict, setSearchDistrict] = useState(() => {
+    const cached = readCachedLocation();
+    return cached?.district || cached?.city || null;
+  });
   const [recentSearches, setRecentSearches] = useState([]);
   const [resultsCategory, setResultsCategory] = useState('All');
   const [sortBy, setSortBy] = useState('relevance');
@@ -236,6 +247,7 @@ export function AppStateProvider({ children }) {
   const [detailSlide, setDetailSlide] = useState(0);
   const [mapRadius, setMapRadius] = useState(3);
   const [mapLayerMode, setMapLayerMode] = useState('BOTH');
+  const [mapDietType, setMapDietType] = useState('ALL');
   const [mapPins, setMapPins] = useState([]);
   const [mapMessPins, setMapMessPins] = useState([]);
   const [mapViewportBounds, setMapViewportBounds] = useState(null);
@@ -300,10 +312,22 @@ export function AppStateProvider({ children }) {
   activeLocationRef.current = activeLocation;
   const searchCoordsRef = useRef(searchCoords);
   searchCoordsRef.current = searchCoords;
+  const searchScopeRef = useRef(searchScope);
+  searchScopeRef.current = searchScope;
+  const searchDistrictRef = useRef(searchDistrict);
+  searchDistrictRef.current = searchDistrict;
   const mapLayerModeRef = useRef(mapLayerMode);
   mapLayerModeRef.current = mapLayerMode;
+  const mapDietTypeRef = useRef(mapDietType);
+  mapDietTypeRef.current = mapDietType;
   const mapViewportBoundsRef = useRef(mapViewportBounds);
   mapViewportBoundsRef.current = mapViewportBounds;
+  const messSearchQueryRef = useRef(messSearchQuery);
+  messSearchQueryRef.current = messSearchQuery;
+  const messDietFilterRef = useRef(messDietFilter);
+  messDietFilterRef.current = messDietFilter;
+  const homeCategoryRef = useRef(homeCategory);
+  homeCategoryRef.current = homeCategory;
 
   // Async loading, hydration, and error states (centralized)
   const [isAuthLoading, setIsAuthLoading] = useState(() =>
@@ -408,14 +432,10 @@ export function AppStateProvider({ children }) {
           limit: 1,
         });
         if (matches[0]) {
+          const nextLoc = suggestionToActiveLocation(matches[0]);
           applyActiveLocation({
-            label: matches[0].title || clean,
-            locality: matches[0].locality ?? null,
-            city: matches[0].city || clean,
-            lat: matches[0].lat,
-            lng: matches[0].lng,
-            mode: 'SEARCHED',
-            updatedAt: Date.now(),
+            ...nextLoc,
+            district: nextLoc.district || clean,
           });
           return;
         }
@@ -428,7 +448,9 @@ export function AppStateProvider({ children }) {
           label: clean,
           locality: null,
           city: clean,
+          district: clean,
           mode: 'SEARCHED',
+          scope: 'DISTRICT',
           updatedAt: Date.now(),
         });
       }
@@ -503,6 +525,11 @@ export function AppStateProvider({ children }) {
             ...prev,
             city: prev.city || activeLocationRef.current.city || '',
             locality: prev.locality || activeLocationRef.current.locality || '',
+            district:
+              prev.district ||
+              activeLocationRef.current.district ||
+              activeLocationRef.current.city ||
+              '',
             approxLat: activeLocationRef.current.lat,
             approxLng: activeLocationRef.current.lng,
           }));
@@ -600,14 +627,21 @@ export function AppStateProvider({ children }) {
       targetLocOrCity && typeof targetLocOrCity === 'object'
         ? targetLocOrCity
         : activeLocationRef.current;
-    const cityStr =
-      typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
+    const resolvedDistrict =
+      locObj?.district?.trim() ||
+      locObj?.city?.trim() ||
+      (typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
+        ? targetLocOrCity.trim()
+        : null);
+    const cityStr = resolvedDistrict
+      ? null
+      : typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
         ? targetLocOrCity.trim()
         : locObj?.city || null;
     const userLat = locObj && typeof locObj.lat === 'number' ? locObj.lat : null;
     const userLng = locObj && typeof locObj.lng === 'number' ? locObj.lng : null;
 
-    if (!cityStr && (userLat == null || userLng == null)) {
+    if (!resolvedDistrict && !cityStr && (userLat == null || userLng == null)) {
       setHomeLoading(false);
       setHomeHasLoaded(true);
       setHomeError(null);
@@ -628,9 +662,10 @@ export function AppStateProvider({ children }) {
     try {
       const feed = await api.fetchHomeFeed({
         city: cityStr,
+        district: resolvedDistrict,
         userLat,
         userLng,
-        radiusKm: userLat != null && userLng != null ? 20 : null,
+        radiusKm: null,
         category: mapCategoryToApi(targetCategory ?? 'All'),
       });
       if (reqId !== homeReqIdRef.current) return;
@@ -639,7 +674,7 @@ export function AppStateProvider({ children }) {
       const recent = (feed.recentlyAdded || []).map((r) => mapRoomToUi(r, 'card'));
 
       setHomeFeedData({
-        city: feed.city ?? cityStr ?? locObj?.label ?? null,
+        city: feed.city ?? resolvedDistrict ?? cityStr ?? locObj?.label ?? null,
         within3KmCount: feed.within3KmCount,
         totalActiveCount: feed.totalActiveCount,
         exploreNearYou: explore,
@@ -699,9 +734,17 @@ export function AppStateProvider({ children }) {
     }
   }, []);
 
-  const refreshPopularAreas = useCallback(async (targetCity) => {
-    const resolvedCity = (targetCity ?? activeLocationRef.current?.city ?? '').trim();
-    if (!resolvedCity) {
+  const refreshPopularAreas = useCallback(async (targetLocOrDistrict) => {
+    const locObj =
+      targetLocOrDistrict && typeof targetLocOrDistrict === 'object'
+        ? targetLocOrDistrict
+        : activeLocationRef.current;
+    const resolvedDistrict =
+      (typeof targetLocOrDistrict === 'string' && targetLocOrDistrict.trim()) ||
+      locObj?.district?.trim() ||
+      locObj?.city?.trim() ||
+      '';
+    if (!resolvedDistrict) {
       setPopularAreas([]);
       setAreasLoading(false);
       setAreasHasLoaded(true);
@@ -712,7 +755,10 @@ export function AppStateProvider({ children }) {
     setAreasLoading(true);
     setAreasError(null);
     try {
-      const areas = await api.fetchPopularAreas(resolvedCity);
+      const areas = await api.fetchPopularAreas({
+        district: resolvedDistrict,
+        city: locObj?.city || null,
+      });
       if (reqId !== areasReqIdRef.current) return;
       if (Array.isArray(areas)) setPopularAreas(areas);
       setAreasHasLoaded(true);
@@ -734,17 +780,27 @@ export function AppStateProvider({ children }) {
       targetLocOrCity && typeof targetLocOrCity === 'object'
         ? targetLocOrCity
         : activeLocationRef.current;
-    const cityStr =
-      typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
-        ? targetLocOrCity.trim()
-        : locObj?.city || null;
-    const searchLat =
-      coordOpts?.lat ?? (cleanQuery ? null : locObj?.lat ?? null);
-    const searchLng =
-      coordOpts?.lng ?? (cleanQuery ? null : locObj?.lng ?? null);
-    const hasCoords = typeof searchLat === 'number' && typeof searchLng === 'number';
 
-    if (!cleanQuery && !cityStr && !hasCoords) {
+    const explicitScope = coordOpts?.scope ?? null;
+    const hasExplicitCoords =
+      typeof coordOpts?.lat === 'number' && typeof coordOpts?.lng === 'number';
+
+    const searchLat = hasExplicitCoords ? coordOpts.lat : locObj?.lat ?? null;
+    const searchLng = hasExplicitCoords ? coordOpts.lng : locObj?.lng ?? null;
+    const hasCoords = typeof searchLat === 'number' && typeof searchLng === 'number';
+    const effectiveScope =
+      cleanQuery && !hasExplicitCoords
+        ? 'FREE_TEXT'
+        : explicitScope || locObj?.scope || (hasCoords ? 'LOCALITY' : 'FREE_TEXT');
+    const resolvedDistrict =
+      coordOpts?.district ??
+      locObj?.district ??
+      locObj?.city ??
+      (typeof targetLocOrCity === 'string' && targetLocOrCity.trim()
+        ? targetLocOrCity.trim()
+        : null);
+
+    if (!cleanQuery && !resolvedDistrict && !hasCoords) {
       setMessLoading(false);
       setMessHasLoaded(true);
       setMessError(null);
@@ -755,14 +811,29 @@ export function AppStateProvider({ children }) {
     setMessLoading(true);
     setMessError(null);
     try {
-      const list = await api.searchMesses({
-        city: cleanQuery || hasCoords ? null : cityStr,
-        query: cleanQuery || null,
-        dietType: mapDietToApi(dietLabel || 'All'),
-        searchLat: hasCoords ? searchLat : null,
-        searchLng: hasCoords ? searchLng : null,
-        radiusKm: hasCoords ? (coordOpts?.radiusKm ?? 20) : null,
-      });
+      let queryParams;
+      if (effectiveScope === 'FREE_TEXT') {
+        queryParams = {
+          query: cleanQuery,
+          dietType: mapDietToApi(dietLabel || 'All'),
+        };
+      } else if (effectiveScope === 'LOCALITY') {
+        queryParams = {
+          dietType: mapDietToApi(dietLabel || 'All'),
+          searchLat: hasCoords ? searchLat : null,
+          searchLng: hasCoords ? searchLng : null,
+          radiusKm: coordOpts?.radiusKm ?? 20,
+        };
+      } else {
+        queryParams = {
+          district: resolvedDistrict,
+          dietType: mapDietToApi(dietLabel || 'All'),
+          searchLat: hasCoords ? searchLat : null,
+          searchLng: hasCoords ? searchLng : null,
+        };
+      }
+
+      const list = await api.searchMesses(queryParams);
       if (reqId !== messReqIdRef.current) return;
       setMesses(list.map(mapMessToUi));
       setMessHasLoaded(true);
@@ -878,14 +949,20 @@ export function AppStateProvider({ children }) {
     []
   );
 
-  // Register global UNAUTHENTICATED handler
+  // Register global UNAUTHENTICATED and RATE_LIMITED handlers
   useEffect(() => {
     setUnauthenticatedHandler(() => {
       handleLocalSessionClear('LOGOUT', true);
       showToast('Session expired. Please sign in again.');
       openAuth('signin');
     });
-    return () => setUnauthenticatedHandler(null);
+    setRateLimitedHandler((err) => {
+      showToast(err?.message || 'Too many requests. Please wait a moment and try again.');
+    });
+    return () => {
+      setUnauthenticatedHandler(null);
+      setRateLimitedHandler(null);
+    };
   }, [handleLocalSessionClear, openAuth, showToast]);
 
   // Cross-tab auth sync (BroadcastChannel + storage event)
@@ -917,14 +994,58 @@ export function AppStateProvider({ children }) {
       onReconnect: () => {
         refreshAuthenticatedData();
         if (activeChatIdRef.current) {
+          const targetChatId = activeChatIdRef.current;
           api
-            .fetchConversationMessages(activeChatIdRef.current, 50)
+            .fetchConversationMessages(targetChatId, 50)
             .then((msgs) => {
               const uid = userRef.current?.id;
               const mapped = msgs.map((m) => mapMessageToUi(m, uid));
-              setConversations((prev) =>
-                prev.map((c) => (c.id === activeChatIdRef.current ? { ...c, messages: mapped } : c))
+              const serverClientIds = new Set(
+                mapped.map((m) => m.clientMessageId).filter(Boolean)
               );
+              let retryQueue = [];
+              setConversations((prev) =>
+                prev.map((c) => {
+                  if (c.id !== targetChatId) return c;
+                  const pendingFailed = (c.messages || []).filter(
+                    (m) =>
+                      m.deliveryStatus === 'failed' &&
+                      m.clientMessageId &&
+                      !serverClientIds.has(m.clientMessageId)
+                  );
+                  retryQueue = pendingFailed;
+                  const retried = pendingFailed.map((m) => ({
+                    ...m,
+                    time: 'Sending…',
+                    deliveryStatus: 'sending',
+                  }));
+                  return { ...c, messages: [...mapped, ...retried] };
+                })
+              );
+              retryQueue.forEach((m) => {
+                if (!m.clientMessageId) return;
+                const sent = stompManager.sendChatMessage({
+                  conversationId: targetChatId,
+                  body: m.text,
+                  clientMessageId: m.clientMessageId,
+                });
+                if (!sent) {
+                  setConversations((prev) =>
+                    prev.map((c) =>
+                      c.id !== targetChatId
+                        ? c
+                        : {
+                            ...c,
+                            messages: (c.messages || []).map((msg) =>
+                              msg.clientMessageId === m.clientMessageId
+                                ? { ...msg, time: 'Not sent', deliveryStatus: 'failed' }
+                                : msg
+                            ),
+                          }
+                    )
+                  );
+                }
+              });
             })
             .catch(() => {});
         }
@@ -982,24 +1103,28 @@ export function AppStateProvider({ children }) {
         }
 
         if (uiMsg.visitCard) {
-          api.fetchMyScheduledVisits().then((v) => setScheduledVisits(v.map(mapVisitToUi))).catch(() => {});
-          if (['ACCEPTED', 'CONFIRMED', 'CANCELLED', 'COMPLETED'].includes(uiMsg.visitCard.apiStatus)) {
-            const openId = detailIdRef.current;
-            const visitListingId = rawMsg.visitCard?.listingId;
-            if (openId && (!visitListingId || openId === visitListingId)) {
-              api
-                .fetchRoomDetail(openId)
-                .then((res) => {
-                  const uiRoom = mapRoomToUi(res.listing, 'detail');
-                  setDetailData(uiRoom);
-                  setDetailMovingInCost(res.movingInCost);
-                })
-                .catch(() => {});
-            }
+          api
+            .fetchMyScheduledVisits()
+            .then((v) => setScheduledVisits(v.map(mapVisitToUi)))
+            .catch(() => {});
+          const openId = detailIdRef.current;
+          const visitListingId = rawMsg.visitCard?.listingId;
+          if (openId && (!visitListingId || openId === visitListingId)) {
+            api
+              .fetchRoomDetail(openId)
+              .then((res) => {
+                const uiRoom = mapRoomToUi(res.listing, 'detail');
+                setDetailData(uiRoom);
+                setDetailMovingInCost(res.movingInCost);
+              })
+              .catch(() => {});
           }
           if (uiMsg.visitCard.apiStatus === 'COMPLETED') {
-            refreshHomeFeed(cityRef.current, 'All');
-            api.fetchMyListings().then((l) => setMyListings(l.map((r) => mapRoomToUi(r, 'card')))).catch(() => {});
+            refreshHomeFeed(activeLocationRef.current || cityRef.current, homeCategoryRef.current);
+            api
+              .fetchMyListings()
+              .then((l) => setMyListings(l.map((r) => mapRoomToUi(r, 'card'))))
+              .catch(() => {});
           }
         }
       },
@@ -1022,6 +1147,36 @@ export function AppStateProvider({ children }) {
           if (prev.some((n) => n.id === uiNotif.id)) return prev;
           return [uiNotif, ...prev];
         });
+
+        if (rawNotif.type === 'VISIT_CONFIRMED' || rawNotif.type === 'VISIT_RESPONSE') {
+          api
+            .fetchMyScheduledVisits()
+            .then((v) => setScheduledVisits(v.map(mapVisitToUi)))
+            .catch(() => {});
+          const openId = detailIdRef.current;
+          if (openId && (!rawNotif.listingId || openId === rawNotif.listingId)) {
+            api
+              .fetchRoomDetail(openId)
+              .then((res) => {
+                setDetailData(mapRoomToUi(res.listing, 'detail'));
+                setDetailMovingInCost(res.movingInCost);
+              })
+              .catch(() => {});
+          }
+          if (rawNotif.conversationId && activeChatIdRef.current === rawNotif.conversationId) {
+            api
+              .fetchConversationMessages(rawNotif.conversationId, 50)
+              .then((msgs) => {
+                const mapped = msgs.map((m) => mapMessageToUi(m, userRef.current?.id));
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    c.id === rawNotif.conversationId ? { ...c, messages: mapped } : c
+                  )
+                );
+              })
+              .catch(() => {});
+          }
+        }
 
         if (rawNotif.type === 'VISIT_FOLLOWUP' && rawNotif.visitId) {
           setVisitFollowupModal({
@@ -1110,7 +1265,7 @@ export function AppStateProvider({ children }) {
             authTask,
             refreshSupportedCities(),
             refreshHomeFeed(cachedLoc, 'All'),
-            refreshPopularAreas(cachedLoc.city),
+            refreshPopularAreas(cachedLoc),
             refreshMesses(cachedLoc, null, 'All'),
             refreshAuthenticatedData(),
           ]);
@@ -1128,19 +1283,7 @@ export function AppStateProvider({ children }) {
                     // ignore reverseGeocode error
                   }
                   if (cancelled) return;
-                  const nextLoc = {
-                    label:
-                      resolved?.locality?.trim() ||
-                      resolved?.city?.trim() ||
-                      resolved?.formattedAddress?.trim() ||
-                      'Current Location',
-                    locality: resolved?.locality ?? null,
-                    city: resolved?.city ?? null,
-                    lat: resolved?.lat ?? coords.lat,
-                    lng: resolved?.lng ?? coords.lng,
-                    mode: 'GPS',
-                    updatedAt: Date.now(),
-                  };
+                  const nextLoc = buildGpsActiveLocation(coords, resolved);
                   applyActiveLocation(nextLoc, { bumpCamera: true });
                 }
               })
@@ -1155,7 +1298,7 @@ export function AppStateProvider({ children }) {
               applyActiveLocation(gpsLoc, { bumpCamera: true });
               await Promise.allSettled([
                 refreshHomeFeed(gpsLoc, 'All'),
-                refreshPopularAreas(gpsLoc.city),
+                refreshPopularAreas(gpsLoc),
                 refreshMesses(gpsLoc, null, 'All'),
               ]);
             } catch {
@@ -1207,8 +1350,8 @@ export function AppStateProvider({ children }) {
   useEffect(() => {
     if (isInitialLoading) return;
     refreshHomeFeed(activeLocation, homeCategory);
-    refreshPopularAreas(activeLocation?.city);
-    refreshMesses(activeLocation, messSearchDraft, messDietFilter);
+    refreshPopularAreas(activeLocation);
+    refreshMesses(activeLocation, messSearchQueryRef.current, messDietFilterRef.current);
   }, [activeLocation, homeCategory]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Browser popstate listener
@@ -1228,6 +1371,8 @@ export function AppStateProvider({ children }) {
     async ({
       query = searchQuery,
       coords = searchCoordsRef.current,
+      scope = searchScopeRef.current,
+      district = searchDistrictRef.current,
       cat = resultsCategory,
       activeFilters = filters,
       sort = sortBy,
@@ -1244,23 +1389,51 @@ export function AppStateProvider({ children }) {
       try {
         const cleanQuery = (query || '').trim();
         const activeLoc = activeLocationRef.current;
+        const effectiveScope = scope || (cleanQuery ? 'FREE_TEXT' : 'LOCALITY');
         const effectiveCoords =
           coords && typeof coords.lat === 'number' && typeof coords.lng === 'number'
             ? coords
-            : !cleanQuery && activeLoc && typeof activeLoc.lat === 'number' && typeof activeLoc.lng === 'number'
+            : effectiveScope !== 'FREE_TEXT' &&
+                activeLoc &&
+                typeof activeLoc.lat === 'number' &&
+                typeof activeLoc.lng === 'number'
               ? { lat: activeLoc.lat, lng: activeLoc.lng, radiusKm: 20 }
               : null;
 
+        const hasExplicitDistanceFilter =
+          activeFilters.maxDistance && activeFilters.maxDistance !== 'Any';
+
+        let resolvedDistrict = null;
+        let resolvedQuery = null;
+        let resolvedLat = null;
+        let resolvedLng = null;
+        let resolvedRadius = null;
+
+        if (effectiveScope === 'FREE_TEXT') {
+          resolvedQuery = cleanQuery || null;
+        } else if (effectiveScope === 'DISTRICT') {
+          resolvedDistrict = district || activeLoc?.district || activeLoc?.city || null;
+          resolvedLat = effectiveCoords ? effectiveCoords.lat : null;
+          resolvedLng = effectiveCoords ? effectiveCoords.lng : null;
+          resolvedRadius = hasExplicitDistanceFilter ? Number(activeFilters.maxDistance) : null;
+        } else {
+          // LOCALITY / GPS: omit district for 20 km expanding search
+          resolvedLat = effectiveCoords ? effectiveCoords.lat : null;
+          resolvedLng = effectiveCoords ? effectiveCoords.lng : null;
+          resolvedRadius = hasExplicitDistanceFilter
+            ? Number(activeFilters.maxDistance)
+            : effectiveCoords
+              ? effectiveCoords.radiusKm ?? 20
+              : null;
+        }
+
         const input = {
-          city: effectiveCoords || cleanQuery ? null : cityRef.current || null,
-          query: effectiveCoords ? null : cleanQuery || null,
-          searchLat: effectiveCoords ? effectiveCoords.lat : null,
-          searchLng: effectiveCoords ? effectiveCoords.lng : null,
-          radiusKm: effectiveCoords
-            ? (activeFilters.maxDistance && activeFilters.maxDistance !== 'Any'
-                ? Number(activeFilters.maxDistance)
-                : effectiveCoords.radiusKm ?? 20)
-            : null,
+          city: null,
+          district: resolvedDistrict,
+          query: resolvedQuery,
+          searchLat: resolvedLat,
+          searchLng: resolvedLng,
+          radiusKm: resolvedRadius,
           category: mapCategoryToApi(cat),
           maxMonthlyRent: activeFilters.maxBudget < 16000 ? activeFilters.maxBudget : null,
           maxSecurityDeposit: activeFilters.maxDeposit < 50000 ? activeFilters.maxDeposit : null,
@@ -1279,10 +1452,7 @@ export function AppStateProvider({ children }) {
             activeFilters.furnishing && activeFilters.furnishing.length === 1
               ? mapFurnishingToApi(activeFilters.furnishing[0])
               : null,
-          maxDistanceKm:
-            activeFilters.maxDistance && activeFilters.maxDistance !== 'Any'
-              ? Number(activeFilters.maxDistance)
-              : null,
+          maxDistanceKm: hasExplicitDistanceFilter ? Number(activeFilters.maxDistance) : null,
           amenities:
             activeFilters.amenities && activeFilters.amenities.length > 0
               ? activeFilters.amenities
@@ -1305,7 +1475,7 @@ export function AppStateProvider({ children }) {
           setSearchResults((prev) => [...prev, ...mapped]);
         }
         setSearchHasLoaded(true);
-        if (getAccessToken() && cleanQuery && !effectiveCoords) {
+        if (getAccessToken() && resolvedQuery) {
           api.fetchRecentSearches().then(setRecentSearches).catch(() => {});
         }
       } catch (err) {
@@ -1327,9 +1497,7 @@ export function AppStateProvider({ children }) {
   const executeSearch = useCallback(
     (rawQuery, presets = null) => {
       const clean = (rawQuery || '').trim();
-      setSearchQuery(clean);
-      setSearchDraft(clean);
-      setSearchCoords(null);
+      const activeLoc = activeLocationRef.current;
       const nextCat = (presets && presets.category) || 'All';
       setResultsCategory(nextCat);
       const nextFilters = presets
@@ -1340,10 +1508,66 @@ export function AppStateProvider({ children }) {
           }
         : filters;
       if (presets) setFilters(nextFilters);
+
+      if (clean) {
+        setSearchQuery(clean);
+        setSearchDraft(clean);
+        setSearchCoords(null);
+        setSearchScope('FREE_TEXT');
+        setSearchDistrict(null);
+        navigateTo('results');
+        runRoomSearch({
+          query: clean,
+          coords: null,
+          scope: 'FREE_TEXT',
+          district: null,
+          cat: nextCat,
+          activeFilters: nextFilters,
+          sort: sortBy,
+          offset: 0,
+        });
+        return;
+      }
+
+      if (activeLoc && activeLoc.scope === 'DISTRICT') {
+        const dist = activeLoc.district || activeLoc.city || activeLoc.label || null;
+        const coords = { lat: activeLoc.lat, lng: activeLoc.lng };
+        setSearchQuery(dist || '');
+        setSearchDraft(dist || '');
+        setSearchCoords(coords);
+        setSearchScope('DISTRICT');
+        setSearchDistrict(dist);
+        navigateTo('results');
+        runRoomSearch({
+          query: '',
+          coords,
+          scope: 'DISTRICT',
+          district: dist,
+          cat: nextCat,
+          activeFilters: nextFilters,
+          sort: sortBy,
+          offset: 0,
+        });
+        return;
+      }
+
+      const dist = activeLoc?.district || activeLoc?.city || null;
+      const coords =
+        activeLoc && typeof activeLoc.lat === 'number' && typeof activeLoc.lng === 'number'
+          ? { lat: activeLoc.lat, lng: activeLoc.lng, radiusKm: 20 }
+          : null;
+      const scope = coords ? 'LOCALITY' : 'FREE_TEXT';
+      setSearchQuery('');
+      setSearchDraft('');
+      setSearchCoords(coords);
+      setSearchScope(scope);
+      setSearchDistrict(dist);
       navigateTo('results');
       runRoomSearch({
-        query: clean,
-        coords: null,
+        query: '',
+        coords,
+        scope,
+        district: dist,
         cat: nextCat,
         activeFilters: nextFilters,
         sort: sortBy,
@@ -1357,11 +1581,22 @@ export function AppStateProvider({ children }) {
     (suggestion, presets = null) => {
       if (!suggestion) return;
       const loc = selectPlaceSuggestion(suggestion, { bumpCamera: true });
+      const isDistrict = suggestion.resultType === 'DISTRICT';
+      const resolvedDistrict =
+        suggestion.district?.trim() ||
+        suggestion.city?.trim() ||
+        loc?.district ||
+        (isDistrict ? suggestion.title.trim() : null);
+      const nextScope = isDistrict ? 'DISTRICT' : 'LOCALITY';
       const label = suggestion.title || loc?.label || '';
-      const coords = { lat: suggestion.lat, lng: suggestion.lng, radiusKm: 20 };
+      const coords = isDistrict
+        ? { lat: suggestion.lat, lng: suggestion.lng }
+        : { lat: suggestion.lat, lng: suggestion.lng, radiusKm: 20 };
       setSearchQuery(label);
       setSearchDraft(label);
       setSearchCoords(coords);
+      setSearchScope(nextScope);
+      setSearchDistrict(resolvedDistrict);
       const nextCat = (presets && presets.category) || 'All';
       setResultsCategory(nextCat);
       const nextFilters = presets
@@ -1376,6 +1611,8 @@ export function AppStateProvider({ children }) {
       runRoomSearch({
         query: '',
         coords,
+        scope: nextScope,
+        district: resolvedDistrict,
         cat: nextCat,
         activeFilters: nextFilters,
         sort: sortBy,
@@ -1383,6 +1620,35 @@ export function AppStateProvider({ children }) {
       });
     },
     [filters, navigateTo, runRoomSearch, selectPlaceSuggestion, sortBy]
+  );
+
+  const expandSearchToDistrict = useCallback(
+    (districtName) => {
+      const dist = String(districtName || searchDistrictRef.current || '').trim();
+      if (!dist) return;
+      const activeLoc = activeLocationRef.current;
+      const coords = searchCoordsRef.current
+        ? { lat: searchCoordsRef.current.lat, lng: searchCoordsRef.current.lng }
+        : activeLoc
+          ? { lat: activeLoc.lat, lng: activeLoc.lng }
+          : null;
+      setSearchScope('DISTRICT');
+      setSearchDistrict(dist);
+      setSearchQuery(dist);
+      setSearchDraft(dist);
+      setSearchCoords(coords);
+      runRoomSearch({
+        query: '',
+        coords,
+        scope: 'DISTRICT',
+        district: dist,
+        cat: resultsCategory,
+        activeFilters: filters,
+        sort: sortBy,
+        offset: 0,
+      });
+    },
+    [filters, resultsCategory, runRoomSearch, sortBy]
   );
 
   const openDetail = useCallback(
@@ -1442,7 +1708,11 @@ export function AppStateProvider({ children }) {
   );
 
   const refreshViewportMap = useCallback(
-    async (bounds = mapViewportBoundsRef.current, layerMode = mapLayerModeRef.current) => {
+    async (
+      bounds = mapViewportBoundsRef.current,
+      layerMode = mapLayerModeRef.current,
+      dietType = mapDietTypeRef.current
+    ) => {
       if (!bounds) return;
       const reqId = ++mapReqIdRef.current;
       setMapViewportBounds(bounds);
@@ -1482,11 +1752,12 @@ export function AppStateProvider({ children }) {
           wantRooms
             ? api.fetchMapRooms({
                 city: cityRef.current || null,
+                district: activeLocationRef.current?.district || null,
                 bounds,
                 filters: hasAnyFilter ? roomFilterInput : null,
               })
             : Promise.resolve([]),
-          wantMesses ? api.fetchMapMesses(bounds) : Promise.resolve([]),
+          wantMesses ? api.fetchMapMesses(bounds, dietType || 'ALL') : Promise.resolve([]),
         ]);
 
         if (reqId !== mapReqIdRef.current) return;
@@ -1592,9 +1863,19 @@ export function AppStateProvider({ children }) {
     (id, targetType = 'ROOM') => {
       if (!id || id === 'preview-card') return;
       if (!requireAuth('write a review')) return;
+      if (targetType === 'ROOM') {
+        const target =
+          (detailData && detailData.id === id ? detailData : null) ||
+          listings.find((x) => x.id === id) ||
+          myListings.find((x) => x.id === id);
+        if (Boolean(userRef.current?.id && target?.owner?.id && userRef.current.id === target.owner.id)) {
+          showToast('You cannot review your own listing');
+          return;
+        }
+      }
       setRatingModal({ listingId: id, targetType, stars: 0, tags: [], note: '' });
     },
-    [requireAuth]
+    [detailData, listings, myListings, requireAuth, showToast]
   );
 
   const submitRating = useCallback(async () => {
@@ -1626,16 +1907,20 @@ export function AppStateProvider({ children }) {
           if (reviewsRes.status === 'fulfilled') {
             setDetailReviews(reviewsRes.value);
           }
-          refreshHomeFeed(cityRef.current, homeCategory);
+          refreshHomeFeed(activeLocationRef.current || cityRef.current, homeCategory);
         } else {
-          refreshMesses(cityRef.current, messSearchDraft, messDietFilter);
+          refreshMesses(
+            activeLocationRef.current || cityRef.current,
+            messSearchQueryRef.current,
+            messDietFilter
+          );
         }
       }, 450);
       showToast(<>Rated {stars}<Star size={14} fill="currentColor" /> — Thanks for your feedback!</>);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not submit review');
     }
-  }, [homeCategory, messDietFilter, messSearchDraft, ratingModal, refreshHomeFeed, refreshMesses, runWithLoader, showToast]);
+  }, [homeCategory, messDietFilter, ratingModal, refreshHomeFeed, refreshMesses, runWithLoader, showToast]);
 
   const openReport = useCallback(
     (targetType, targetId, targetTitle = '') => {
@@ -1755,42 +2040,60 @@ export function AppStateProvider({ children }) {
   );
 
   const sendChatMessage = useCallback(
-    (chatId, text) => {
+    (chatId, text, retryClientMessageId = null) => {
       const clean = text.trim();
       if (!clean || !chatId) return;
-      const clientMessageId = generateUuid();
+      const clientMessageId = retryClientMessageId || generateUuid();
+      const sent = stompManager.sendChatMessage({
+        conversationId: chatId,
+        body: clean,
+        clientMessageId,
+      });
+
       const optimisticMsg = {
         id: `temp-${clientMessageId}`,
         conversationId: chatId,
         senderUserId: userRef.current?.id,
         sender: 'user',
         text: clean,
-        time: 'Sending…',
+        time: sent ? 'Sending…' : 'Not sent',
         isRead: false,
         clientMessageId,
+        deliveryStatus: sent ? 'sending' : 'failed',
       };
+
       setConversations((prev) =>
-        prev.map((c) =>
-          c.id === chatId
-            ? {
-                ...c,
-                lastMessagePreview: clean,
-                lastMessageAt: new Date().toISOString(),
-                messages: [...(c.messages || []), optimisticMsg],
-              }
-            : c
-        )
+        prev.map((c) => {
+          if (c.id !== chatId) return c;
+          const existingIdx = (c.messages || []).findIndex(
+            (m) => m.clientMessageId === clientMessageId
+          );
+          const nextMsgs =
+            existingIdx >= 0
+              ? (c.messages || []).map((m, idx) => (idx === existingIdx ? optimisticMsg : m))
+              : [...(c.messages || []), optimisticMsg];
+          return {
+            ...c,
+            lastMessagePreview: clean,
+            lastMessageAt: new Date().toISOString(),
+            messages: nextMsgs,
+          };
+        })
       );
-      const sent = stompManager.sendChatMessage({
-        conversationId: chatId,
-        body: clean,
-        clientMessageId,
-      });
+
       if (!sent) {
-        showToast('Reconnecting chat… please retry in a moment.');
+        showToast('Reconnecting chat… tap Retry to resend with the same message ID.');
       }
     },
     [showToast]
+  );
+
+  const retryChatMessage = useCallback(
+    (chatId, msg) => {
+      if (!chatId || !msg?.text) return;
+      sendChatMessage(chatId, msg.text, msg.clientMessageId || null);
+    },
+    [sendChatMessage]
   );
 
   const respondToVisit = useCallback(
@@ -1837,6 +2140,13 @@ export function AppStateProvider({ children }) {
             })
             .catch(() => {});
         }
+        if (activeChatIdRef.current) {
+          const msgs = await api.fetchConversationMessages(activeChatIdRef.current, 50);
+          const mapped = msgs.map((m) => mapMessageToUi(m, userRef.current?.id));
+          setConversations((prev) =>
+            prev.map((c) => (c.id === activeChatIdRef.current ? { ...c, messages: mapped } : c))
+          );
+        }
         showToast('Visit cancelled');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not cancel visit');
@@ -1855,7 +2165,7 @@ export function AppStateProvider({ children }) {
         setVisitFollowupModal(null);
         await Promise.allSettled([
           refreshAuthenticatedData(),
-          refreshHomeFeed(cityRef.current, homeCategory),
+          refreshHomeFeed(activeLocationRef.current || cityRef.current, homeCategory),
         ]);
         showToast(
           markListingCompleted
@@ -1880,6 +2190,8 @@ export function AppStateProvider({ children }) {
     const w = listWizard;
     const resolvedCity = (w.city || cityRef.current || '').trim();
     const resolvedLocality = (w.locality || '').trim();
+    const resolvedDistrict =
+      (w.district || activeLocationRef.current?.district || resolvedCity || '').trim() || null;
     const latNum = Number(w.approxLat);
     const lngNum = Number(w.approxLng);
 
@@ -1894,6 +2206,7 @@ export function AppStateProvider({ children }) {
 
     try {
       const created = await runWithLoader(async () => {
+        const vacancyCount = Math.max(1, Number(w.vacancy) || 1);
         const input = {
           isOwner: Boolean(w.isOwner),
           electricityBillToken: w.isOwner ? w.electricityBillToken : null,
@@ -1902,6 +2215,7 @@ export function AppStateProvider({ children }) {
           roomType: mapRoomTypeToApi(w.roomType),
           city: resolvedCity,
           locality: resolvedLocality,
+          district: resolvedDistrict,
           nearCollege: w.nearCollege?.trim() || null,
           pricingMode: w.pricingMode || 'PER_HEAD',
           totalMonthlyRent:
@@ -1911,8 +2225,8 @@ export function AppStateProvider({ children }) {
           brokerageCharge: Number(w.brokerageCharge) || 0,
           maintenanceCharge: Number(w.maintenanceCharge) || 0,
           otherCharges: Number(w.otherCharges) || 0,
-          maxOccupancy: Number(w.maxOccupancy) || Number(w.vacancy) || 1,
-          availableOccupancy: Number(w.vacancy) || 1,
+          maxOccupancy: Math.max(Number(w.maxOccupancy) || 1, vacancyCount),
+          availableOccupancy: vacancyCount,
           preferredFor: mapPreferredForToApi(w.gender),
           furnishing: mapFurnishingToApi(w.furnishing),
           amenities: [...w.amenities],
@@ -1999,13 +2313,17 @@ export function AppStateProvider({ children }) {
 
       setMessWizard((prev) => ({ ...prev, publishedMessId: created.id }));
       await Promise.allSettled([
-        refreshMesses(activeLocationRef.current || resolvedCity, messSearchDraft, messDietFilter),
+        refreshMesses(
+          activeLocationRef.current || resolvedCity,
+          messSearchQueryRef.current,
+          messDietFilter
+        ),
         refreshAuthenticatedData(),
       ]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not publish mess');
     }
-  }, [messDietFilter, messSearchDraft, messWizard, refreshAuthenticatedData, refreshMesses, requireAuth, runWithLoader, showToast]);
+  }, [messDietFilter, messWizard, refreshAuthenticatedData, refreshMesses, requireAuth, runWithLoader, showToast]);
 
   // ============================================================================
   // Phase 1 — Auth Session Completion & Logout
@@ -2082,6 +2400,8 @@ export function AppStateProvider({ children }) {
     setMessDietFilter,
     messSearchDraft,
     setMessSearchDraft,
+    messSearchQuery,
+    setMessSearchQuery,
     messDetailModal,
     setMessDetailModal,
     messWizard,
@@ -2089,6 +2409,9 @@ export function AppStateProvider({ children }) {
     searchQuery,
     searchDraft,
     setSearchDraft,
+    searchScope,
+    searchDistrict,
+    expandSearchToDistrict,
     recentSearches,
     setRecentSearches,
     resultsCategory,
@@ -2109,6 +2432,8 @@ export function AppStateProvider({ children }) {
     setMapRadius,
     mapLayerMode,
     setMapLayerMode,
+    mapDietType,
+    setMapDietType,
     mapPins,
     mapMessPins,
     mapViewportBounds,
@@ -2232,6 +2557,7 @@ export function AppStateProvider({ children }) {
     openChat,
     openChatForListing,
     sendChatMessage,
+    retryChatMessage,
     respondToVisit,
     cancelVisitAction,
     submitVisitOutcome,

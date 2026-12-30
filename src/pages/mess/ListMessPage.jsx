@@ -14,6 +14,7 @@ export function ListMessPage() {
     messWizard,
     setMessWizard,
     publishMessListing,
+    isActionLoading,
     navigateTo,
     navigateBack,
     showToast,
@@ -157,6 +158,7 @@ export function ListMessPage() {
             </div>
             <LocationPinPicker
               tone="mess"
+              showDistrict={false}
               nearLat={activeLocation?.lat ?? null}
               nearLng={activeLocation?.lng ?? null}
               value={{
@@ -349,10 +351,11 @@ export function ListMessPage() {
         <div className="editor-footer">
           <button
             type="button"
+            disabled={Boolean(isActionLoading || uploadingPhotos)}
             onClick={publishMessListing}
-            className="w-full h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.99]"
+            className="w-full h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.99] disabled:opacity-60"
           >
-            Post Mess Directly
+            {isActionLoading ? 'Publishing…' : 'Post Mess Directly'}
           </button>
         </div>
       </div>

@@ -30,6 +30,7 @@ export function InboxPage() {
     respondToVisit,
     cancelVisitAction,
     sendChatMessage,
+    retryChatMessage,
     unreadNotifCount,
     navigateTo,
     navigateBack,
@@ -80,7 +81,7 @@ export function InboxPage() {
                     Inbox
                   </h1>
                   <p className="text-[13px] text-[#606866] mt-1">
-                    Visit requests &amp; chats in {city}
+                    {city ? `Visit requests & chats in ${city}` : 'Visit requests & chats'}
                   </p>
                 </div>
                 <button
@@ -274,7 +275,7 @@ export function InboxPage() {
                             />
                           ) : isActiveVisit ? (
                             <p className="text-[12px] text-[#606866]">
-                              Phone number unlocks once your visit booking is confirmed.
+                              Phone number unlocks once the visit booking is confirmed.
                             </p>
                           ) : null}
                           {vc.outcome && vc.outcome !== 'PENDING' && (
@@ -327,8 +328,24 @@ export function InboxPage() {
                         >
                           {m.text}
                         </div>
-                        <span className="text-[12px] text-gray-400 mt-1">
-                          {m.time} {isUser ? (m.isRead ? <>· <CheckCheck size={16} aria-label="Read" /></> : <>· <Check size={16} aria-label="Sent" /></>) : ''}
+                        <span className="text-[12px] text-gray-400 mt-1 inline-flex items-center gap-1.5">
+                          <span>
+                            {m.time}{' '}
+                            {isUser && m.deliveryStatus !== 'failed'
+                              ? m.isRead
+                                ? <>· <CheckCheck size={16} aria-label="Read" /></>
+                                : <>· <Check size={16} aria-label="Sent" /></>
+                              : ''}
+                          </span>
+                          {isUser && m.deliveryStatus === 'failed' && retryChatMessage && (
+                            <button
+                              type="button"
+                              onClick={() => retryChatMessage(activeConv.id, m)}
+                              className="text-[12px] font-semibold text-[#902e23] underline"
+                            >
+                              Retry
+                            </button>
+                          )}
                         </span>
                       </div>
                     );

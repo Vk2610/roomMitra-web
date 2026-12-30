@@ -57,7 +57,7 @@ export async function fetchPlaceSuggestions({
   nearLng = null,
   limit = 6,
 }: FetchPlaceSuggestionsArgs): Promise<PlaceSuggestion[]> {
-  const clean = query.trim();
+  const clean = query.trim().slice(0, 120);
   if (clean.length < 3) return [];
 
   const data = await graphqlRequest<

@@ -1,4 +1,7 @@
-import { MAP_MESSES_VIEWPORT_QUERY } from '../../../graphql/geoQueries';
+import {
+  MAP_MESSES_VIEWPORT_QUERY,
+  SEARCH_MESSES_QUERY,
+} from '../../../graphql/geoQueries';
 import { ApiError, graphqlRequest } from '../../../lib/graphqlClient';
 import type { MapMessPin, MapViewportBounds } from '../../../types/geo';
 import type {
@@ -26,6 +29,7 @@ const MESS_FIELDS = `
 
 export async function searchMesses(params: {
   city?: string | null;
+  district?: string | null;
   query?: string | null;
   dietType?: DietType;
   searchLat?: number | null;
@@ -38,49 +42,27 @@ export async function searchMesses(params: {
     typeof params.searchLng === 'number' &&
     Number.isFinite(params.searchLng);
 
-  if (hasCoords) {
-    try {
-      const data = await graphqlRequest<
-        { searchMesses: MessListing[] },
-        {
-          city?: string | null;
-          query?: string | null;
-          dietType?: DietType;
-          searchLat?: number | null;
-          searchLng?: number | null;
-          radiusKm?: number | null;
-        }
-      >(
-        `query SearchMessesCoords(
-          $city: String
-          $query: String
-          $dietType: DietType
-          $searchLat: Float
-          $searchLng: Float
-          $radiusKm: Float
-        ) {
-          searchMesses(
-            city: $city
-            query: $query
-            dietType: $dietType
-            searchLat: $searchLat
-            searchLng: $searchLng
-            radiusKm: $radiusKm
-          ) { ${MESS_FIELDS} }
-        }`,
-        {
-          city: params.city ?? null,
-          query: params.query ?? null,
-          dietType: params.dietType ?? 'ALL',
-          searchLat: params.searchLat ?? null,
-          searchLng: params.searchLng ?? null,
-          radiusKm: params.radiusKm ?? 20,
-        }
-      );
-      return data.searchMesses;
-    } catch (err) {
-      if (!isSchemaArgError(err)) throw err;
-    }
+  const hasRadius =
+    typeof params.radiusKm === 'number' && Number.isFinite(params.radiusKm);
+
+  const variables = {
+    city: params.city ?? null,
+    district: params.district ?? null,
+    query: params.query ?? null,
+    dietType: params.dietType ?? 'ALL',
+    searchLat: hasCoords ? params.searchLat ?? null : null,
+    searchLng: hasCoords ? params.searchLng ?? null : null,
+    radiusKm: hasCoords && hasRadius ? params.radiusKm ?? null : null,
+  };
+
+  try {
+    const data = await graphqlRequest<{ searchMesses: MessListing[] }, typeof variables>(
+      SEARCH_MESSES_QUERY,
+      variables
+    );
+    return data.searchMesses;
+  } catch (err) {
+    if (!isSchemaArgError(err)) throw err;
   }
 
   const data = await graphqlRequest<
@@ -91,7 +73,7 @@ export async function searchMesses(params: {
       searchMesses(city: $city, query: $query, dietType: $dietType) { ${MESS_FIELDS} }
     }`,
     {
-      city: params.city ?? null,
+      city: params.city ?? params.district ?? null,
       query: params.query ?? null,
       dietType: params.dietType ?? 'ALL',
     }
@@ -99,12 +81,15 @@ export async function searchMesses(params: {
   return data.searchMesses;
 }
 
-export async function fetchMapMesses(bounds: MapViewportBounds): Promise<MapMessPin[]> {
+export async function fetchMapMesses(
+  bounds: MapViewportBounds,
+  dietType: DietType = 'ALL'
+): Promise<MapMessPin[]> {
   try {
-    const data = await graphqlRequest<{ mapMesses: MapMessPin[] }, MapViewportBounds>(
-      MAP_MESSES_VIEWPORT_QUERY,
-      bounds
-    );
+    const data = await graphqlRequest<
+      { mapMesses: MapMessPin[] },
+      MapViewportBounds & { dietType: DietType }
+    >(MAP_MESSES_VIEWPORT_QUERY, { ...bounds, dietType });
     return Array.isArray(data.mapMesses) ? data.mapMesses : [];
   } catch (err) {
     if (isSchemaArgError(err)) return [];

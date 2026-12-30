@@ -278,6 +278,7 @@ export interface UiRoomListing {
   filterType: string;
   city: string;
   locality: string;
+  district: string | null;
   nearCollege: string;
   pricingMode: 'PER_HEAD' | 'TOTAL_UNIT';
   totalMonthlyRent: number;
@@ -356,6 +357,7 @@ export function mapRoomToUi(
     filterType: mapRoomTypeToFilterLabel(r.roomType),
     city: r.city,
     locality: r.locality,
+    district: r.district ?? null,
     nearCollege: r.nearCollege || '',
     pricingMode: r.pricingMode || 'PER_HEAD',
     totalMonthlyRent: r.totalMonthlyRent ?? r.monthlyRent,
@@ -415,6 +417,7 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
     filterType: mapRoomTypeToFilterLabel(pin.roomType),
     city: '',
     locality: pin.locality,
+    district: null,
     nearCollege: '',
     pricingMode: pin.pricingMode,
     totalMonthlyRent: pin.totalMonthlyRent,
@@ -442,7 +445,7 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
     approxLat: pin.approxLat,
     approxLng: pin.approxLng,
     pinKind: 'ROOM',
-    owner: { id: '', name: '', responseTime: '', verified: false },
+    owner: { id: null, name: '', responseTime: '', verified: false },
     mapPos: { x, y },
     tone: 'bg-gray-200',
     isSaved: false,
@@ -466,16 +469,20 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
 export interface UiMapMessPin {
   id: string;
   pinKind: 'MESS';
+  name: string;
   title: string;
   locality: string;
   city: string;
+  dietType: string;
+  diet: string;
+  dailyRate: number | null;
+  monthlyTiffinRate: number | null;
   price: number | null;
-  monthlyPrice: number | null;
-  mealTypes: string[];
+  rating: number;
+  reviewCount: number;
   distance: number;
   approxLat: number;
   approxLng: number;
-  verified: boolean;
   photos: UiListingPhoto[];
 }
 
@@ -484,21 +491,25 @@ export function mapMapMessPinToUi(pin: MapMessPin): UiMapMessPin {
   return {
     id: pin.id,
     pinKind: 'MESS',
-    title: pin.title,
+    name: pin.name,
+    title: pin.name,
     locality: pin.locality,
     city: pin.city,
-    price: pin.monthlyPrice,
-    monthlyPrice: pin.monthlyPrice,
-    mealTypes: Array.isArray(pin.mealTypes) ? pin.mealTypes : [],
+    dietType: pin.dietType,
+    diet: mapDietToUi(pin.dietType),
+    dailyRate: pin.dailyRate ?? null,
+    monthlyTiffinRate: pin.monthlyTiffinRate ?? null,
+    price: pin.monthlyTiffinRate ?? pin.dailyRate ?? null,
+    rating: Number(pin.avgRating || 0),
+    reviewCount: pin.reviewCount ?? 0,
     distance: pin.distanceKm != null ? Number(pin.distanceKm.toFixed(1)) : 0,
     approxLat: pin.approxLat,
     approxLng: pin.approxLng,
-    verified: Boolean(pin.verified),
     photos: coverUrl
       ? [
           {
             id: `${pin.id}-mess-cover`,
-            label: pin.title,
+            label: pin.name,
             url: coverUrl,
             detailUrl: getCloudinaryUrl(pin.coverPhotoUrl, 'detail'),
             uploadedBy: 'Mess Owner',
@@ -629,6 +640,7 @@ export interface UiChatMessage {
   time: string;
   isRead: boolean;
   clientMessageId?: string | null;
+  deliveryStatus?: 'sending' | 'failed' | 'sent';
   visitCard?: {
     id: string;
     role: 'incoming' | 'outgoing';

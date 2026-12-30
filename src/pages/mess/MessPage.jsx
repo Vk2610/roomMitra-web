@@ -1,5 +1,5 @@
-import { Camera, Clock, Plus, Search, Star } from 'lucide-react';
-import React, { useEffect } from 'react';
+import { Camera, Clock, MapPin, Plus, Search, Star } from 'lucide-react';
+import React from 'react';
 import { AddressAutocomplete } from '../../components/geo/AddressAutocomplete';
 import { LocationPromptCard } from '../../components/geo/LocationPromptCard';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
@@ -23,6 +23,8 @@ export function MessPage() {
     setMessDietFilter,
     messSearchDraft,
     setMessSearchDraft,
+    messSearchQuery = '',
+    setMessSearchQuery,
     setMessDetailModal,
     refreshMesses,
     navigateTo,
@@ -30,16 +32,14 @@ export function MessPage() {
   } = useAppState();
 
   const displayArea = locationLabel || city || '';
+  const committedQuery = String(messSearchQuery || '').trim();
   const needsLocationGate =
-    locationStatus === 'NEEDS_LOCATION' && !activeLocation && !messSearchDraft.trim();
+    locationStatus === 'NEEDS_LOCATION' && !activeLocation && !committedQuery;
 
-  useEffect(() => {
-    if (needsLocationGate) return;
-    const t = setTimeout(() => {
-      refreshMesses(activeLocation || city, messSearchDraft, messDietFilter);
-    }, 320);
-    return () => clearTimeout(t);
-  }, [activeLocation, city, messSearchDraft, messDietFilter, needsLocationGate, refreshMesses]);
+  const showDistrictExpansionChip =
+    !committedQuery &&
+    activeLocation?.scope === 'LOCALITY' &&
+    Boolean(activeLocation?.district);
 
   const filtered = messes;
   const isInitialLoading = Boolean(
@@ -77,22 +77,30 @@ export function MessPage() {
             tone="mess"
             showIcon={false}
             value={messSearchDraft}
-            onValueChange={setMessSearchDraft}
+            onValueChange={(next) => {
+              setMessSearchDraft(next);
+              if (!next.trim() && committedQuery) {
+                setMessSearchQuery?.('');
+                refreshMesses(activeLocation || city, '', messDietFilter);
+              }
+            }}
             nearLat={activeLocation?.lat ?? null}
             nearLng={activeLocation?.lng ?? null}
             placeholder="Search mess by area, college, or city (e.g. Wakad, Kothrud, Pune)…"
             ariaLabel="Search mess by area or city"
             onSelect={(place) => {
-              selectPlaceSuggestion(place);
               setMessSearchDraft('');
-              refreshMesses(null, '', messDietFilter, {
-                lat: place.lat,
-                lng: place.lng,
-                radiusKm: 20,
-              });
+              setMessSearchQuery?.('');
+              selectPlaceSuggestion(place);
             }}
-            onFreeTextSubmit={(raw) => refreshMesses(activeLocation || city, raw, messDietFilter)}
+            onFreeTextSubmit={(raw) => {
+              const clean = raw.trim();
+              setMessSearchQuery?.(clean);
+              refreshMesses(activeLocation || city, clean, messDietFilter);
+            }}
             onUseCurrentLocation={() => {
+              setMessSearchDraft('');
+              setMessSearchQuery?.('');
               detectCurrentLocation().catch(() =>
                 showToast('Location permission denied — type an area to search')
               );
@@ -105,12 +113,36 @@ export function MessPage() {
             <button
               key={diet}
               aria-pressed={messDietFilter === diet}
-              onClick={() => setMessDietFilter(diet)}
+              onClick={() => {
+                setMessDietFilter(diet);
+                if (!needsLocationGate) {
+                  refreshMesses(activeLocation || city, committedQuery, diet);
+                }
+              }}
             >
               {diet}
             </button>
           ))}
         </div>
+        {showDistrictExpansionChip && (
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={() =>
+                refreshMesses(activeLocation, '', messDietFilter, {
+                  scope: 'DISTRICT',
+                  district: activeLocation.district,
+                  lat: activeLocation.lat,
+                  lng: activeLocation.lng,
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#b45332]/30 bg-[#fdf4f1] px-3.5 py-1.5 text-[13px] font-semibold text-[#9e4527] hover:bg-[#f9e7e0] transition-colors"
+            >
+              <MapPin size={14} aria-hidden="true" />
+              <span>Show all messes in {activeLocation.district} district</span>
+            </button>
+          </div>
+        )}
         <div aria-busy={isInitialLoading || isRefetching || undefined} className="mt-4">
           <RefetchBanner visible={isRefetching} label="Updating mess listings…" />
           {needsLocationGate ? (
@@ -129,7 +161,7 @@ export function MessPage() {
             <ErrorState
               title="Could not load mess listings"
               message={messError}
-              onRetry={() => refreshMesses(activeLocation || city, messSearchDraft, messDietFilter)}
+              onRetry={() => refreshMesses(activeLocation || city, committedQuery, messDietFilter)}
             />
           ) : filtered.length > 0 ? (
             <>
@@ -139,7 +171,7 @@ export function MessPage() {
                   title="Could not refresh mess listings"
                   message={messError}
                   onRetry={() =>
-                    refreshMesses(activeLocation || city, messSearchDraft, messDietFilter)
+                    refreshMesses(activeLocation || city, committedQuery, messDietFilter)
                   }
                 />
               )}
@@ -216,6 +248,8 @@ export function MessPage() {
                 onClick={() => {
                   setMessDietFilter('All');
                   setMessSearchDraft('');
+                  setMessSearchQuery?.('');
+                  refreshMesses(activeLocation || city, '', 'All');
                 }}
                 className="mt-4 h-10 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
               >

@@ -15,3 +15,21 @@ export function formatVacancyShort(n) {
 export function getListingPhotos(item) {
   return item && Array.isArray(item.photos) && item.photos.length > 0 ? item.photos : [];
 }
+
+/**
+ * Formats room card location as `${locality}, ${city} (${district})` when
+ * `district` is present and differs from `city` (case-insensitive).
+ */
+export function formatRoomLocationLine(locality, city, district) {
+  const cleanLocality = String(locality || '').trim();
+  const cleanCity = String(city || '').trim();
+  const cleanDistrict = String(district || '').trim();
+
+  if (cleanCity && cleanDistrict && cleanDistrict.toLowerCase() !== cleanCity.toLowerCase()) {
+    return cleanLocality
+      ? `${cleanLocality}, ${cleanCity} (${cleanDistrict})`
+      : `${cleanCity} (${cleanDistrict})`;
+  }
+
+  return [cleanLocality, cleanCity || cleanDistrict].filter(Boolean).join(', ');
+}

@@ -1,12 +1,21 @@
-import { ArrowLeft, BadgeCheck, SlidersHorizontal, Utensils } from 'lucide-react';
+import { ArrowLeft, SlidersHorizontal, Star, Utensils } from 'lucide-react';
 import React, { useMemo } from 'react';
 import { AddressAutocomplete } from '../../components/geo/AddressAutocomplete';
 import { LocationPromptCard } from '../../components/geo/LocationPromptCard';
 import { DiscoveryMap } from '../../components/map/DiscoveryMap';
+import { BrandSelect } from '../../components/ui/BrandSelect';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
 import { ErrorState, RefetchBanner, SkeletonPage } from '../../components/ui/skeleton';
 import { formatINR, formatVacancyShort, getListingPhotos } from '../../lib/formatters';
+import { INDIA_OVERVIEW_CENTER } from '../../lib/geo';
 import { useAppState } from '../../store/AppStateContext';
+
+const MAP_DIET_OPTIONS = [
+  { value: 'ALL', label: 'All Diets' },
+  { value: 'VEG', label: 'Veg' },
+  { value: 'NON_VEG', label: 'Non-Veg' },
+  { value: 'VEG_AND_NON_VEG', label: 'Veg & Non-Veg' },
+];
 
 export function MapPage() {
   const {
@@ -17,6 +26,8 @@ export function MapPage() {
     detectCurrentLocation,
     mapLayerMode,
     setMapLayerMode,
+    mapDietType = 'ALL',
+    setMapDietType,
     mapPins,
     mapMessPins,
     mapViewportBounds,
@@ -61,7 +72,14 @@ export function MapPage() {
   const handleLayerSwitch = (nextMode) => {
     setMapLayerMode(nextMode);
     if (mapViewportBounds) {
-      refreshViewportMap(mapViewportBounds, nextMode);
+      refreshViewportMap(mapViewportBounds, nextMode, mapDietType);
+    }
+  };
+
+  const handleDietSwitch = (nextDiet) => {
+    setMapDietType?.(nextDiet);
+    if (mapViewportBounds) {
+      refreshViewportMap(mapViewportBounds, mapLayerMode, nextDiet);
     }
   };
 
@@ -144,7 +162,7 @@ export function MapPage() {
             />
           </div>
 
-          <div className="radius-options" role="group" aria-label="Map layer toggle">
+          <div className="radius-options flex-wrap" role="group" aria-label="Map layer toggle">
             {[
               { key: 'ROOMS', label: 'Rooms' },
               { key: 'MESSES', label: 'Messes' },
@@ -159,6 +177,16 @@ export function MapPage() {
                 {mode.label}
               </button>
             ))}
+            {mapLayerMode !== 'ROOMS' && setMapDietType && (
+              <BrandSelect
+                ariaLabel="Mess diet filter"
+                variant="inline"
+                tone="mess"
+                value={mapDietType}
+                options={MAP_DIET_OPTIONS}
+                onChange={handleDietSwitch}
+              />
+            )}
             <button
               type="button"
               onClick={() => navigateTo('filter')}
@@ -178,7 +206,9 @@ export function MapPage() {
           <ErrorState
             title="Could not load map listings"
             message={mapError}
-            onRetry={() => mapViewportBounds && refreshViewportMap(mapViewportBounds, mapLayerMode)}
+            onRetry={() =>
+              mapViewportBounds && refreshViewportMap(mapViewportBounds, mapLayerMode, mapDietType)
+            }
           />
         </div>
       ) : (
@@ -197,7 +227,8 @@ export function MapPage() {
                   title="Refresh failed"
                   message={mapError}
                   onRetry={() =>
-                    mapViewportBounds && refreshViewportMap(mapViewportBounds, mapLayerMode)
+                    mapViewportBounds &&
+                    refreshViewportMap(mapViewportBounds, mapLayerMode, mapDietType)
                   }
                 />
               </div>
@@ -225,7 +256,7 @@ export function MapPage() {
                     <RoomPhotoVisual
                       photo={
                         item.photos?.[0] || {
-                          label: item.title,
+                          label: item.name || item.title,
                           kind: isMess ? 'thali' : 'room',
                         }
                       }
@@ -243,7 +274,7 @@ export function MapPage() {
                         {isMess ? (
                           <>
                             <Utensils size={11} />
-                            {item.mealTypes?.[0] || 'Mess'}
+                            {item.diet || 'Mess'}
                           </>
                         ) : (
                           `${item.roomType} · ${formatVacancyShort(item.vacancy)}`
@@ -256,12 +287,22 @@ export function MapPage() {
                       )}
                     </div>
                     <p className="text-[15px] font-bold text-[#1c2423] truncate mt-1">
-                      {item.title}
+                      {isMess ? item.name || item.title : item.title}
                     </p>
-                    <div className="flex items-center justify-between mt-1">
+                    <div className="flex items-center justify-between mt-1 gap-2">
                       <span className="text-[13px] text-[#606866] truncate">{item.locality}</span>
                       <span className="text-[14px] font-bold text-[#1c2423] shrink-0">
-                        {item.price != null ? `${formatINR(item.price)}/mo` : 'Mess'}
+                        {isMess ? (
+                          item.monthlyTiffinRate != null ? (
+                            `${formatINR(item.monthlyTiffinRate)}/mo`
+                          ) : item.dailyRate != null ? (
+                            `${formatINR(item.dailyRate)}/meal`
+                          ) : (
+                            'Mess'
+                          )
+                        ) : (
+                          `${formatINR(item.perHeadRent ?? item.price)}/mo`
+                        )}
                       </span>
                     </div>
                   </div>
@@ -273,11 +314,11 @@ export function MapPage() {
           {/* Right Interactive OpenStreetMap / OpenFreeMap */}
           <div className="location-map">
             <DiscoveryMap
-              centerLat={activeLocation?.lat ?? 18.5204}
-              centerLng={activeLocation?.lng ?? 73.8567}
+              centerLat={activeLocation?.lat ?? INDIA_OVERVIEW_CENTER[1]}
+              centerLng={activeLocation?.lng ?? INDIA_OVERVIEW_CENTER[0]}
               cameraTargetKey={mapCameraKey}
               layerMode={mapLayerMode}
-              onViewportChange={(bounds) => refreshViewportMap(bounds, mapLayerMode)}
+              onViewportChange={(bounds) => refreshViewportMap(bounds, mapLayerMode, mapDietType)}
               roomPins={mapPins}
               messPins={mapMessPins}
               selectedId={selected ? selected.id : null}
@@ -319,7 +360,7 @@ export function MapPage() {
                       selected.photos?.[0] ||
                       (selected.pinKind === 'ROOM'
                         ? getListingPhotos(selected)[0]
-                        : { label: selected.title, kind: 'thali' })
+                        : { label: selected.name || selected.title, kind: 'thali' })
                     }
                   />
                 </div>
@@ -335,8 +376,12 @@ export function MapPage() {
                       {selected.pinKind === 'MESS' ? (
                         <>
                           <Utensils size={12} />
-                          {(selected.mealTypes && selected.mealTypes.join(', ')) || 'Monthly Mess'}
-                          {selected.verified && <BadgeCheck size={12} />}
+                          <span>{selected.diet || 'Mess'}</span>
+                          {selected.reviewCount > 0 && (
+                            <span className="inline-flex items-center gap-0.5 ml-1">
+                              · <Star size={11} fill="currentColor" /> {selected.rating} ({selected.reviewCount})
+                            </span>
+                          )}
                         </>
                       ) : (
                         `${selected.roomType} · ${formatVacancyShort(selected.vacancy)}`
@@ -349,15 +394,24 @@ export function MapPage() {
                     )}
                   </div>
                   <h3 className="text-[15px] font-bold text-[#1c2423] truncate mt-1">
-                    {selected.title}
+                    {selected.pinKind === 'MESS' ? selected.name || selected.title : selected.title}
                   </h3>
-                  <div className="flex items-center justify-between mt-1">
+                  <div className="flex items-center justify-between mt-1 gap-2">
                     <span className="text-[13px] text-[#606866] truncate">
                       {selected.locality}
                       {selected.pinKind === 'MESS' && selected.city ? `, ${selected.city}` : ''}
                     </span>
-                    <span className="text-[15px] font-bold text-[#1c2423] shrink-0">
-                      {selected.price != null ? `${formatINR(selected.price)}/mo` : 'View Mess'}
+                    <span className="text-[14px] font-bold text-[#1c2423] shrink-0">
+                      {selected.pinKind === 'MESS' ? (
+                        <>
+                          {selected.monthlyTiffinRate != null && `${formatINR(selected.monthlyTiffinRate)}/mo`}
+                          {selected.monthlyTiffinRate != null && selected.dailyRate != null && ' · '}
+                          {selected.dailyRate != null && `${formatINR(selected.dailyRate)}/meal`}
+                          {selected.monthlyTiffinRate == null && selected.dailyRate == null && 'View Mess'}
+                        </>
+                      ) : (
+                        `${formatINR(selected.perHeadRent ?? selected.price)}/mo`
+                      )}
                     </span>
                   </div>
                 </div>

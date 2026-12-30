@@ -6,6 +6,7 @@ import * as roomApi from '../api/roomApi';
 
 export function EditRoomModal() {
   const {
+    activeLocation,
     city,
     activeModal,
     setActiveModal,
@@ -100,7 +101,10 @@ export function EditRoomModal() {
               });
               setActiveModal(null);
               setEditTarget(null);
-              await Promise.allSettled([refreshAuthenticatedData(), refreshHomeFeed(city, 'All')]);
+              await Promise.allSettled([
+                refreshAuthenticatedData(),
+                refreshHomeFeed(activeLocation || city, 'All'),
+              ]);
               showToast('Room & vacancy updated');
             } catch (err) {
               showToast(err instanceof Error ? err.message : 'Update failed');
@@ -121,7 +125,10 @@ export function EditRoomModal() {
               await roomApi.markRoomUnavailable(room.id);
               setActiveModal(null);
               setEditTarget(null);
-              await Promise.allSettled([refreshAuthenticatedData(), refreshHomeFeed(city, 'All')]);
+              await Promise.allSettled([
+                refreshAuthenticatedData(),
+                refreshHomeFeed(activeLocation || city, 'All'),
+              ]);
               showToast('Room marked Completed (0 Vacancy)');
             } catch (err) {
               showToast(err instanceof Error ? err.message : 'Failed');

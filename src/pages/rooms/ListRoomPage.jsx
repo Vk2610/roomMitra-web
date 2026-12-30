@@ -17,6 +17,7 @@ export function ListRoomPage() {
     listWizard,
     setListWizard,
     publishRoomListing,
+    isActionLoading,
     navigateTo,
     navigateBack,
     showToast,
@@ -284,7 +285,7 @@ export function ListRoomPage() {
                     <label className="block w-full p-4 rounded-lg border-2 border-dashed border-gray-400 bg-white text-center cursor-pointer hover:border-brand">
                       <input
                         type="file"
-                        accept=".pdf,image/jpeg,image/png"
+                        accept="application/pdf,image/jpeg,image/png"
                         disabled={uploadingBill}
                         onChange={handleBillFile}
                         className="hidden"
@@ -413,11 +414,13 @@ export function ListRoomPage() {
               </div>
               <LocationPinPicker
                 tone="rooms"
+                showDistrict={true}
                 nearLat={activeLocation?.lat ?? null}
                 nearLng={activeLocation?.lng ?? null}
                 value={{
                   city: w.city || '',
                   locality: w.locality || '',
+                  district: w.district || '',
                   approxLat: w.approxLat ?? null,
                   approxLng: w.approxLng ?? null,
                 }}
@@ -478,7 +481,13 @@ export function ListRoomPage() {
                     <button
                       key={cnt}
                       type="button"
-                      onClick={() => setListWizard((prev) => ({ ...prev, vacancy: cnt }))}
+                      onClick={() =>
+                        setListWizard((prev) => ({
+                          ...prev,
+                          vacancy: cnt,
+                          maxOccupancy: Math.max(Number(prev.maxOccupancy) || 1, cnt),
+                        }))
+                      }
                       className={`h-11 rounded-lg text-[15px] font-semibold border transition-all active:scale-95 ${
                         Number(w.vacancy) === cnt
                           ? 'bg-brand text-white border-brand'
@@ -601,7 +610,9 @@ export function ListRoomPage() {
                     title: w.title.trim() || `${w.locality} ${w.roomType} Stay`,
                     category: w.category,
                     roomType: w.roomType,
+                    city: w.city,
                     locality: w.locality,
+                    district: w.district,
                     price: w.price,
                     vacancy: w.vacancy,
                     gender: w.gender,
@@ -655,10 +666,11 @@ export function ListRoomPage() {
           ) : (
             <button
               type="button"
+              disabled={Boolean(isActionLoading || uploadingPhotos)}
               onClick={publishRoomListing}
-              className="flex-1 h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.99]"
+              className="flex-1 h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.99] disabled:opacity-60"
             >
-              Publish Room
+              {isActionLoading ? 'Publishing…' : 'Publish Room'}
             </button>
           )}
         </div>

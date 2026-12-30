@@ -6,6 +6,7 @@ import * as messApi from '../api/messApi';
 
 export function EditMessModal() {
   const {
+    activeLocation,
     city,
     activeModal,
     setActiveModal,
@@ -115,7 +116,7 @@ export function EditMessModal() {
               setEditTarget(null);
               await Promise.allSettled([
                 refreshAuthenticatedData(),
-                refreshMesses(city, '', 'All'),
+                refreshMesses(activeLocation || city, '', 'All'),
               ]);
               showToast('Mess details updated');
             } catch (err) {

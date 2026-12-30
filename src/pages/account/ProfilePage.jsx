@@ -15,6 +15,7 @@ import {
 } from '../../components/ui/skeleton';
 export function ProfilePage() {
   const {
+    activeLocation,
     city,
     user,
     popularAreas,
@@ -48,6 +49,7 @@ export function ProfilePage() {
     showToast,
   } = useAppState();
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [phoneOtpNotice, setPhoneOtpNotice] = useState('');
   useEffect(() => {
     setAvatarFailed(false);
   }, [user?.avatarUrl]);
@@ -70,7 +72,10 @@ export function ProfilePage() {
     const nextVac = Math.max(0, Math.min(room.maxOccupancy || 10, (room.vacancy || 0) + delta));
     try {
       await roomApi.updateRoomOccupancy(room.id, nextVac, room.maxOccupancy);
-      await Promise.allSettled([refreshAuthenticatedData(), refreshHomeFeed(city, 'All')]);
+      await Promise.allSettled([
+        refreshAuthenticatedData(),
+        refreshHomeFeed(activeLocation || city, 'All'),
+      ]);
       showToast(nextVac === 0 ? 'Room marked Full (0 vacancy)' : `Vacancy updated to ${nextVac}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not update vacancy');
@@ -108,15 +113,17 @@ export function ProfilePage() {
                       <button
                         type="button"
                         onClick={async () => {
+                          setPhoneOtpNotice('');
                           try {
                             await authApi.requestPhoneOtp(user.phone || undefined);
                             openAuth('verify-phone');
                           } catch (err) {
-                            showToast(
+                            const msg =
                               err instanceof Error
                                 ? err.message
-                                : 'Phone verification is temporarily unavailable right now.'
-                            );
+                                : 'Phone verification is temporarily unavailable right now.';
+                            setPhoneOtpNotice(msg);
+                            showToast(msg);
                           }
                         }}
                         className="px-2.5 py-0.5 rounded-lg bg-brand text-white text-[12px] font-semibold"
@@ -129,6 +136,14 @@ export function ProfilePage() {
                     {user.phone || user.email}
                     {city ? ` · Discovering in ${city}` : ''}
                   </p>
+                  {phoneOtpNotice && (
+                    <p
+                      role="status"
+                      className="mt-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-1.5 text-[12.5px] text-[#525c59]"
+                    >
+                      {phoneOtpNotice}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="account-actions">
@@ -252,7 +267,7 @@ export function ProfilePage() {
                         />
                       ) : isActive ? (
                         <p className="text-[12px] text-[#606866]">
-                          Phone number unlocks once your visit booking is confirmed.
+                          Phone number unlocks once the visit booking is confirmed.
                         </p>
                       ) : null}
                       {isLister && v.apiStatus === 'PENDING' && (
@@ -438,7 +453,8 @@ export function ProfilePage() {
                   No rooms or messes listed yet
                 </p>
                 <p className="text-[14px] text-[#606866] mt-1">
-                  Tap “<Plus size={14} /> List Room” or “Post Mess” to publish in {city}.
+                  Tap “<Plus size={14} /> List Room” or “Post Mess” to publish
+                  {city ? ` in ${city}` : ' nearby'}.
                 </p>
                 <div className="mt-4 flex items-center justify-center gap-2">
                   <button
@@ -480,7 +496,7 @@ export function ProfilePage() {
                   <button
                     key={a.name}
                     type="button"
-                    onClick={() => executeSearch(city)}
+                    onClick={() => executeSearch(a.name)}
                     className="directory-row"
                   >
                     <div>

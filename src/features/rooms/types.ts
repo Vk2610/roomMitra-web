@@ -40,6 +40,7 @@ export interface RoomListing {
   postedByRole: ListerRole;
   city: string;
   locality: string;
+  district?: string | null;
   nearCollege?: string | null;
   pricingMode?: PricingMode;
   totalMonthlyRent?: number;
@@ -106,6 +107,7 @@ export interface AreaSummary {
 
 export interface RoomSearchInput {
   city?: string | null;
+  district?: string | null;
   query?: string | null;
   searchLat?: number | null;
   searchLng?: number | null;
@@ -164,6 +166,7 @@ export interface CreateRoomInput {
   roomType: RoomType;
   city: string;
   locality: string;
+  district?: string | null;
   nearCollege?: string | null;
   pricingMode: PricingMode;
   totalMonthlyRent?: number | null;

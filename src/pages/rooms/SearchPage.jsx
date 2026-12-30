@@ -47,10 +47,12 @@ export function SearchPage() {
         subtitle: loc.city || '',
         locality: loc.locality,
         city: loc.city,
+        district: loc.district,
         state: null,
         lat: loc.lat,
         lng: loc.lng,
         source: 'LOCAL_AREA',
+        resultType: loc.scope === 'DISTRICT' ? 'DISTRICT' : 'LOCALITY',
         activeListingCount: null,
       });
     } catch {

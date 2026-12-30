@@ -5,15 +5,18 @@ import { distanceKm, reverseGeocode } from '../lib/geo';
 import type { PlaceSuggestion } from '../types/geo';
 
 export type LocationMode = 'GPS' | 'SEARCHED';
+export type LocationScope = 'GPS' | 'DISTRICT' | 'LOCALITY';
 export type LocationStatus = 'INITIALIZING' | 'READY' | 'NEEDS_LOCATION';
 
 export interface ActiveLocation {
   label: string; // Display header text, e.g. "Pimpri-Chinchwad" or "Wakad, Pune"
   locality: string | null;
-  city: string | null; // Informational only; queries prioritize lat/lng
+  city: string | null;
+  district: string | null;
   lat: number;
   lng: number;
   mode: LocationMode;
+  scope: LocationScope;
   updatedAt: number;
 }
 
@@ -35,13 +38,22 @@ export function readCachedLocation(): ActiveLocation | null {
       typeof parsed.label === 'string' &&
       parsed.label.trim().length > 0
     ) {
+      const mode: LocationMode = parsed.mode === 'SEARCHED' ? 'SEARCHED' : 'GPS';
+      const scope: LocationScope =
+        parsed.scope === 'DISTRICT' || parsed.scope === 'LOCALITY' || parsed.scope === 'GPS'
+          ? parsed.scope
+          : mode === 'GPS'
+            ? 'GPS'
+            : 'LOCALITY';
       return {
         label: parsed.label.trim(),
         locality: parsed.locality ?? null,
         city: parsed.city ?? null,
+        district: parsed.district ?? parsed.city ?? null,
         lat: parsed.lat,
         lng: parsed.lng,
-        mode: parsed.mode === 'SEARCHED' ? 'SEARCHED' : 'GPS',
+        mode,
+        scope,
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
       };
     }
@@ -83,45 +95,55 @@ export function requestBrowserCoords(timeoutMs = 8000): Promise<{ lat: number; l
   });
 }
 
+export function buildGpsActiveLocation(
+  coords: { lat: number; lng: number },
+  resolved?: Awaited<ReturnType<typeof reverseGeocode>> | null
+): ActiveLocation {
+  const resolvedDistrict = resolved?.district?.trim() || resolved?.city?.trim() || null;
+  const label =
+    resolved?.locality?.trim() ||
+    resolved?.city?.trim() ||
+    resolvedDistrict ||
+    resolved?.formattedAddress?.trim() ||
+    'Current Location';
+  return {
+    label,
+    locality: resolved?.locality ?? null,
+    city: resolved?.city ?? null,
+    district: resolvedDistrict,
+    lat: Number.isFinite(resolved?.lat) ? (resolved as NonNullable<typeof resolved>).lat : coords.lat,
+    lng: Number.isFinite(resolved?.lng) ? (resolved as NonNullable<typeof resolved>).lng : coords.lng,
+    mode: 'GPS',
+    scope: 'GPS',
+    updatedAt: Date.now(),
+  };
+}
+
 export async function resolveGpsActiveLocation(): Promise<ActiveLocation> {
   const coords = await requestBrowserCoords(8000);
   try {
     const resolved = await reverseGeocode(coords.lat, coords.lng);
-    const label =
-      resolved?.locality?.trim() ||
-      resolved?.city?.trim() ||
-      resolved?.formattedAddress?.trim() ||
-      'Current Location';
-    return {
-      label,
-      locality: resolved?.locality ?? null,
-      city: resolved?.city ?? null,
-      lat: Number.isFinite(resolved?.lat) ? resolved.lat : coords.lat,
-      lng: Number.isFinite(resolved?.lng) ? resolved.lng : coords.lng,
-      mode: 'GPS',
-      updatedAt: Date.now(),
-    };
+    return buildGpsActiveLocation(coords, resolved);
   } catch {
-    return {
-      label: 'Current Location',
-      locality: null,
-      city: null,
-      lat: coords.lat,
-      lng: coords.lng,
-      mode: 'GPS',
-      updatedAt: Date.now(),
-    };
+    return buildGpsActiveLocation(coords, null);
   }
 }
 
 export function suggestionToActiveLocation(suggestion: PlaceSuggestion): ActiveLocation {
+  const isDistrict = suggestion.resultType === 'DISTRICT';
+  const resolvedDistrict =
+    suggestion.district?.trim() ||
+    suggestion.city?.trim() ||
+    (isDistrict ? suggestion.title.trim() : null);
   return {
     label: suggestion.title,
-    locality: suggestion.locality ?? suggestion.title ?? null,
+    locality: isDistrict ? null : (suggestion.locality ?? suggestion.title ?? null),
     city: suggestion.city ?? null,
+    district: resolvedDistrict,
     lat: suggestion.lat,
     lng: suggestion.lng,
     mode: 'SEARCHED',
+    scope: isDistrict ? 'DISTRICT' : 'LOCALITY',
     updatedAt: Date.now(),
   };
 }
