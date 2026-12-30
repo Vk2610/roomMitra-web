@@ -480,11 +480,6 @@ export function AppStateProvider({ children }) {
     return loc;
   }, [applyActiveLocation]);
 
-  const skipInitialLoader = useCallback(() => {
-    setLoadProgress(1);
-    setIsInitialLoading(false);
-  }, []);
-
   const runWithLoader = useCallback(async (taskFn, minMs = 350) => {
     setActionProgress(0.25);
     setIsActionLoading(true);
@@ -2559,7 +2554,6 @@ export function AppStateProvider({ children }) {
     loadProgress,
     isActionLoading,
     actionProgress,
-    skipInitialLoader,
     runWithLoader,
     isAuthLoading,
     authHydrated,

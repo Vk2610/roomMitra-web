@@ -27,3 +27,6 @@ export const WS_URL: string = deriveWsUrl(API_BASE_URL);
 export const MAP_STYLE_URL: string =
   (import.meta.env.VITE_MAP_STYLE_URL || '').trim() ||
   'https://tiles.openfreemap.org/styles/liberty';
+
+export const GOOGLE_CLIENT_ID: string = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+export const GOOGLE_OAUTH_URL: string = (import.meta.env.VITE_GOOGLE_OAUTH_URL || '').trim();

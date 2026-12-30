@@ -1,10 +1,9 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 export function RoomitraLoader({
   progress: progressProp = null,
   done = false,
   onFinished,
-  onSkip,
 }) {
   const rootRef = useRef(null);
   const checkRef = useRef(null);
@@ -459,15 +458,6 @@ export function RoomitraLoader({
         <span hidden><Check ref={checkRef} size={64} /></span>
         <canvas ref={canvasRef} className="block w-full h-full" />
       </div>
-      {onSkip && !done && (
-        <button
-          type="button"
-          onClick={onSkip}
-          className="fixed right-4 top-4 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand"
-        >
-          Skip <ArrowRight size={16} />
-        </button>
-      )}
     </div>
   );
 }

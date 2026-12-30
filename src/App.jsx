@@ -30,14 +30,10 @@ function RoomMitraShell() {
     loadProgress,
     isActionLoading,
     actionProgress,
-    skipInitialLoader,
   } = useAppState();
-  const isLoaderPreview =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('loader') === '1';
 
-  const activeDone = !isLoaderPreview && !isInitialLoading && !isActionLoading;
-  const activeProgress = isLoaderPreview ? null : isInitialLoading ? loadProgress : actionProgress;
+  const activeDone = !isInitialLoading && !isActionLoading;
+  const activeProgress = isInitialLoading ? loadProgress : actionProgress;
 
   const renderScreen = () => {
     switch (activeScreen) {
@@ -90,7 +86,6 @@ function RoomMitraShell() {
       <RoomitraLoader
         progress={activeProgress}
         done={activeDone}
-        onSkip={isLoaderPreview || !isInitialLoading ? undefined : skipInitialLoader}
       />
     </div>
   );
