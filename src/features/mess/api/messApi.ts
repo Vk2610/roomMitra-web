@@ -22,7 +22,7 @@ function isSchemaArgError(err: unknown): boolean {
 const MESS_FIELDS = `
   id name city locality postedByRole dietType timings
   dailyRate monthlyTiffinRate mealPlans menuHighlight subscriptionDetails
-  contactPhone avgRating reviewCount
+  contactPhone approxLat approxLng avgRating reviewCount
   photos { id imageUrl label uploadedBy displayOrder }
   createdAt
 `;

@@ -1,11 +1,16 @@
 import { ArrowLeft, BadgeCheck, Camera, Check, Heart, MapPin, Star } from 'lucide-react';
+import { ListingAddressBlock } from '../../components/listings/ListingAddressBlock';
+import {
+  findBlockingVisitForRoom,
+  RoomDetailActionFooter,
+} from '../../components/room/RoomDetailActionFooter';
 import { AmenityIcon } from '../../components/ui/AmenityIcon';
 import { CallContactButton } from '../../components/ui/CallContactButton';
 import React from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import {
   formatINR,
-  formatRoomLocationLine,
+  formatListingArea,
   formatVacancy,
   getListingPhotos,
 } from '../../lib/formatters';
@@ -33,6 +38,7 @@ export function ListingDetailPage() {
     detailSlide,
     setDetailSlide,
     savedIds,
+    scheduledVisits = [],
     toggleSave,
     openRating,
     openReport,
@@ -44,7 +50,9 @@ export function ListingDetailPage() {
     setDeleteTarget,
     setActiveModal,
     openAuth,
+    navigateTo,
     navigateBack,
+    showToast,
   } = useAppState();
   const item =
     (detailData && detailData.id === detailId ? detailData : null) ||
@@ -80,6 +88,9 @@ export function ListingDetailPage() {
   }
   const isRefetchingDetail = Boolean(detailLoading && detailData?.id === item.id);
   const isOwnListing = Boolean(user?.id && item.owner?.id && user.id === item.owner.id);
+  const blockingVisit = findBlockingVisitForRoom(scheduledVisits, item.id, user?.id);
+  const effectiveAvailableOccupancy =
+    item.status === 'BOOKED_UNAVAILABLE' ? 0 : Number(item.vacancy ?? 0);
   const photos = getListingPhotos(item);
   const slideIdx = detailSlide % Math.max(1, photos.length);
   const activePhoto = photos[slideIdx] || { label: item.title, kind: 'room' };
@@ -128,20 +139,9 @@ export function ListingDetailPage() {
           </h1>
           <p className="text-[14px] text-[#606866] flex items-center gap-1.5 mt-1.5">
             <MapPin size={16} strokeWidth={2} />{' '}
-            {formatRoomLocationLine(item.locality, item.city || city, item.district)} ·{' '}
-            {item.distance} km from center
+            {formatListingArea(item.locality, item.city || city, item.district)}
+            {item.distance != null ? ` · ${item.distance} km from center` : ''}
           </p>
-          {item.exactAddress ? (
-            <p className="text-[13px] text-gray-700 mt-1 font-medium">{item.exactAddress}</p>
-          ) : !user ? (
-            <button
-              type="button"
-              onClick={() => openAuth('signin')}
-              className="text-[12px] font-semibold text-gray-700 underline mt-1"
-            >
-              Sign in to view exact address &amp; owner phone
-            </button>
-          ) : null}
         </div>
         <div className="property-layout">
           {/* Left Column: Gallery + Amenities + Landmarks + House Rules */}
@@ -184,6 +184,8 @@ export function ListingDetailPage() {
                 city={city}
                 user={user}
                 isOwnListing={isOwnListing}
+                blockingVisit={blockingVisit}
+                effectiveAvailableOccupancy={effectiveAvailableOccupancy}
                 movingInCost={detailMovingInCost}
                 openRating={openRating}
                 openReport={openReport}
@@ -209,6 +211,26 @@ export function ListingDetailPage() {
                 Report listing
               </button>
             )}
+            {/* Dedicated Address Block (directly beneath title & rent summary, above Amenities) */}
+            <div className="property-section">
+              <ListingAddressBlock
+                isRoom={true}
+                exactAddress={item.exactAddress}
+                locality={item.locality}
+                city={item.city || city}
+                district={item.district}
+                nearCollege={item.nearCollege}
+                landmarks={item.landmarks}
+                approxLat={item.approxLat}
+                approxLng={item.approxLng}
+                isLoggedIn={Boolean(user)}
+                onSignIn={() => openAuth('signin')}
+                onCopied={() => showToast?.('Address copied')}
+                onViewApproximateArea={
+                  navigateTo ? () => navigateTo('map') : undefined
+                }
+              />
+            </div>
             {/* Amenities */}
             <div className="property-section space-y-3">
               <h2 className="text-[17px] font-semibold text-[#1c2423] mb-3">Amenities</h2>
@@ -430,6 +452,8 @@ export function ListingDetailPage() {
               city={city}
               user={user}
               isOwnListing={isOwnListing}
+              blockingVisit={blockingVisit}
+              effectiveAvailableOccupancy={effectiveAvailableOccupancy}
               movingInCost={detailMovingInCost}
               openRating={openRating}
               openReport={openReport}
@@ -455,22 +479,13 @@ export function ListingDetailPage() {
           <p className="text-[11px] font-semibold text-[#525c59] text-center">
             At your own risk · We provide a platform only, not any accommodation.
           </p>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={openVisitModal}
-              className="flex-1 h-11 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.98]"
-            >
-              Book Visit
-            </button>
-            <button
-              type="button"
-              onClick={() => openChatForListing(item.id)}
-              className="flex-1 h-11 rounded-lg bg-white border border-brand text-[#1c2423] text-[15px] font-semibold hover:bg-[#f7f8f8] active:scale-[0.98]"
-            >
-              Message
-            </button>
-          </div>
+          <RoomDetailActionFooter
+            compact={true}
+            blockingVisit={blockingVisit}
+            availableOccupancy={effectiveAvailableOccupancy}
+            onBookVisit={openVisitModal}
+            onMessage={() => openChatForListing(item.id)}
+          />
         </div>
       )}
     </div>
@@ -481,6 +496,8 @@ function SummaryCard({
   city,
   user,
   isOwnListing,
+  blockingVisit,
+  effectiveAvailableOccupancy,
   openRating,
   openReport,
   openVisitModal,
@@ -618,22 +635,12 @@ function SummaryCard({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={openVisitModal}
-                className="flex-1 h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover active:scale-[0.98]"
-              >
-                Book Visit
-              </button>
-              <button
-                type="button"
-                onClick={() => openChatForListing(item.id)}
-                className="flex-1 h-12 rounded-lg bg-white border border-brand text-[#1c2423] text-[15px] font-semibold hover:bg-[#f7f8f8] active:scale-[0.98]"
-              >
-                Message
-              </button>
-            </div>
+            <RoomDetailActionFooter
+              blockingVisit={blockingVisit}
+              availableOccupancy={effectiveAvailableOccupancy}
+              onBookVisit={openVisitModal}
+              onMessage={() => openChatForListing(item.id)}
+            />
           )}
           <div className="flex items-center justify-between pt-1">
             <p className="text-[12px] font-medium text-[#606866]">

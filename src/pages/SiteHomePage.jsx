@@ -21,7 +21,7 @@ import { RoomPhotoVisual } from '../components/ui/RoomVisual';
 import { ErrorState, Skeleton, SkeletonCard, SkeletonImage } from '../components/ui/skeleton';
 import {
   formatINR,
-  formatRoomLocationLine,
+  formatListingArea,
   formatVacancyShort,
   getListingPhotos,
 } from '../lib/formatters';
@@ -654,7 +654,7 @@ export function SiteHomePage() {
                       <p className="rm-hp-prop-loc">
                         <MapPin size={13} aria-hidden="true" />
                         <span>
-                          {formatRoomLocationLine(item.locality, item.city || city, item.district)}
+                          {formatListingArea(item.locality, item.city || city, item.district)}
                         </span>
                       </p>
 

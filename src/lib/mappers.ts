@@ -250,10 +250,12 @@ export interface UiUser extends User {
 }
 
 export function mapUserToUi(u: User): UiUser {
+  const isEmailVerified = Boolean(u.emailVerified);
   return {
     ...u,
+    emailVerified: isEmailVerified,
     initials: buildInitials(u.name),
-    verified: Boolean(u.phoneVerified),
+    verified: isEmailVerified,
     avatarUrl: getCloudinaryUrl(u.profilePictureUrl, 'avatar'),
   };
 }

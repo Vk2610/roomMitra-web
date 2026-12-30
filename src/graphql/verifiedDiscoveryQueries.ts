@@ -278,6 +278,8 @@ export const SEARCH_MESSES_QUERY = /* GraphQL */ `
       menuHighlight
       subscriptionDetails
       contactPhone
+      approxLat
+      approxLng
       avgRating
       reviewCount
       photos {

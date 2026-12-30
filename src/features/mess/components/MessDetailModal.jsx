@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, Clock, Star, X } from 'lucide-react';
+import { ListingAddressBlock } from '../../../components/listings/ListingAddressBlock';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
@@ -12,12 +13,14 @@ import { ErrorState, SkeletonList } from '../../../components/ui/skeleton';
 export function MessDetailModal() {
   const {
     city,
+    user,
     messDetailModal,
     setMessDetailModal,
     messes,
     openRating,
     openReport,
     requireAuth,
+    navigateTo,
     showToast,
   } = useAppState();
   const [messEnquiryType, setMessEnquiryType] = useState('MONTHLY_TIFFIN');
@@ -214,6 +217,19 @@ export function MessDetailModal() {
               </p>
             </div>
           </div>
+          <ListingAddressBlock
+            isRoom={false}
+            locality={mess.locality}
+            city={mess.city || city}
+            approxLat={mess.approxLat}
+            approxLng={mess.approxLng}
+            isLoggedIn={Boolean(user)}
+            onCopied={() => showToast('Mess area copied')}
+            onViewApproximateArea={() => {
+              setMessDetailModal(null);
+              navigateTo('map');
+            }}
+          />
           <p className="text-[14px] text-gray-700 leading-relaxed">
             <strong className="text-[#1c2423]">Menu:</strong> {mess.menuHighlight}
           </p>

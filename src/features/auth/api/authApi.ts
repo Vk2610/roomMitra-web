@@ -2,7 +2,7 @@ import { graphqlRequest } from '../../../lib/graphqlClient';
 import type { AuthPayload, CityInfo, RegisterInput, User } from '../types';
 
 const USER_FIELDS = `
-  id name email phone profilePictureUrl phoneVerified createdAt
+  id name email phone profilePictureUrl emailVerified createdAt
 `;
 
 export async function fetchMe(skipUnauthenticatedHandler = true): Promise<User> {
@@ -60,20 +60,19 @@ export async function logoutSession(): Promise<boolean> {
   return data.logout;
 }
 
-export async function requestPhoneOtp(phone?: string): Promise<boolean> {
-  const data = await graphqlRequest<{ requestPhoneOtp: boolean }, { phone?: string }>(
-    `mutation RequestPhoneOtp($phone: String) { requestPhoneOtp(phone: $phone) }`,
-    phone ? { phone } : {}
+export async function requestEmailOtp(): Promise<boolean> {
+  const data = await graphqlRequest<{ requestEmailOtp: boolean }>(
+    `mutation RequestEmailOtp { requestEmailOtp }`
   );
-  return data.requestPhoneOtp;
+  return data.requestEmailOtp;
 }
 
-export async function verifyPhoneOtp(phone: string, otp: string): Promise<boolean> {
-  const data = await graphqlRequest<{ verifyPhoneOtp: boolean }, { phone: string; otp: string }>(
-    `mutation VerifyPhoneOtp($phone: String!, $otp: String!) { verifyPhoneOtp(phone: $phone, otp: $otp) }`,
-    { phone, otp }
+export async function verifyEmailOtp(otp: string): Promise<boolean> {
+  const data = await graphqlRequest<{ verifyEmailOtp: boolean }, { otp: string }>(
+    `mutation VerifyEmailOtp($otp: String!) { verifyEmailOtp(otp: $otp) }`,
+    { otp }
   );
-  return data.verifyPhoneOtp;
+  return data.verifyEmailOtp;
 }
 
 export async function updateProfile(params: {

@@ -7,10 +7,10 @@ function change(type, detail) {
 
 export const loginUser = async () => ({ user: member });
 export const registerAccount = async ({ name, phone, email }) => ({
-  user: { ...member, name, phone, email, phoneVerified: false },
+  user: { ...member, name, phone, email, emailVerified: false },
 });
-export const requestPhoneOtp = async () => {};
-export const verifyPhoneOtp = async () => {};
+export const requestEmailOtp = async () => {};
+export const verifyEmailOtp = async () => {};
 export const requestPasswordReset = async () => {};
 export const resetPassword = async () => {};
 export const updateProfile = async (fields) => ({ ...fields, avatarUrl: fields.profilePictureUrl });

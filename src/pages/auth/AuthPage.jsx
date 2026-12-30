@@ -25,16 +25,16 @@ export function AuthPage() {
     navigateTo,
     showToast,
   } = useAppState();
-  // 'auth' | 'verify-phone' | 'forgot-step1' | 'forgot-step2'
-  const [view, setView] = useState(() => (authMode === 'verify-phone' ? 'verify-phone' : 'auth'));
+  // 'auth' | 'verify-email' | 'forgot-step1' | 'forgot-step2'
+  const [view, setView] = useState(() => (authMode === 'verify-email' ? 'verify-email' : 'auth'));
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  // Phone OTP (6 digits)
+  // Email OTP (6 digits)
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
-  const [phoneCooldown, setPhoneCooldown] = useState(0);
+  const [emailCooldown, setEmailCooldown] = useState(0);
   // Forgot Password (6-digit email OTP)
   const [resetEmail, setResetEmail] = useState('');
   const [resetOtp, setResetOtp] = useState('');
@@ -47,34 +47,67 @@ export function AuthPage() {
   const [duplicateEmailHint, setDuplicateEmailHint] = useState(false);
   const isSignUp = authMode === 'signup';
   useEffect(() => {
-    if (authMode === 'verify-phone') {
-      setView('verify-phone');
-      if (user?.phone) setPhone(user.phone);
-      setPhoneCooldown(60);
-    } else if (view === 'verify-phone' && authMode !== 'verify-phone') {
+    if (authMode === 'verify-email') {
+      setView('verify-email');
+      if (user?.email) setEmail(user.email);
+      setOtpDigits(['', '', '', '', '', '']);
+      setEmailCooldown(60);
+    } else if (view === 'verify-email' && authMode !== 'verify-email') {
       setView('auth');
     }
-  }, [authMode, user?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [authMode, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (phoneCooldown <= 0) return;
-    const t = setTimeout(() => setPhoneCooldown((c) => Math.max(0, c - 1)), 1000);
+    if (emailCooldown <= 0) return;
+    const t = setTimeout(() => setEmailCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
-  }, [phoneCooldown]);
+  }, [emailCooldown]);
   useEffect(() => {
     if (resetCooldown <= 0) return;
     const t = setTimeout(() => setResetCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [resetCooldown]);
-  const handleOtpChange = (index, val) => {
-    const clean = val.replace(/\D/g, '').slice(-1);
+  const applyOtpDigits = (rawValue, startIndex = 0) => {
+    const cleanDigits = String(rawValue || '')
+      .replace(/\D/g, '')
+      .slice(0, 6);
+    if (!cleanDigits) {
+      setOtpDigits((prev) => {
+        const next = [...prev];
+        next[startIndex] = '';
+        return next;
+      });
+      return;
+    }
+    if (cleanDigits.length > 1) {
+      setOtpDigits(Array.from({ length: 6 }, (_, i) => cleanDigits[i] || ''));
+      const nextFocus = Math.min(cleanDigits.length - 1, 5);
+      document.getElementById(`otp-box-${nextFocus}`)?.focus();
+      return;
+    }
     setOtpDigits((prev) => {
       const next = [...prev];
-      next[index] = clean;
+      next[startIndex] = cleanDigits;
       return next;
     });
-    if (clean && index < 5) {
-      const nextEl = document.getElementById(`otp-box-${index + 1}`);
-      if (nextEl) nextEl.focus();
+    if (startIndex < 5) {
+      document.getElementById(`otp-box-${startIndex + 1}`)?.focus();
+    }
+  };
+  const handleOtpChange = (index, val) => {
+    applyOtpDigits(val, index);
+  };
+  const handleOtpPaste = (index, e) => {
+    const pasted = e.clipboardData?.getData('text') || '';
+    const digitsOnly = pasted.replace(/\D/g, '');
+    if (!digitsOnly) return;
+    e.preventDefault();
+    if (digitsOnly.length >= 2 || index === 0) {
+      const clipped = digitsOnly.slice(0, 6);
+      setOtpDigits(Array.from({ length: 6 }, (_, i) => clipped[i] || ''));
+      const focusIdx = Math.min(clipped.length - 1, 5);
+      document.getElementById(`otp-box-${focusIdx}`)?.focus();
+    } else {
+      applyOtpDigits(digitsOnly, index);
     }
   };
   const handleOtpKeyDown = (index, e) => {
@@ -106,31 +139,32 @@ export function AuthPage() {
     try {
       if (isSignUp) {
         const cleanPhone = phone.replace(/\s+/g, '');
+        const cleanEmail = email.trim().toLowerCase();
+        // Registration auto-dispatches Welcome Email + initial 6-digit Email Verification OTP
         const payload = await runWithLoader(
           () =>
             api.registerAccount({
               name: fullName.trim(),
-              email: email.trim().toLowerCase(),
+              email: cleanEmail,
               phone: cleanPhone,
               password,
               profilePictureUrl: null,
             }),
           450,
         );
-        // Registration succeeds immediately without trapping user if SMS OTP is disabled in prod
-        const alreadyVerified = Boolean(payload?.user?.phoneVerified);
+        const alreadyVerified = Boolean(payload?.user?.emailVerified);
         await completeAuth(
           payload,
           alreadyVerified
             ? `Welcome to RoomMitra, ${payload.user.name}!`
-            : 'Account created! Verify your phone via OTP or skip to start browsing.',
+            : `Account created! We sent a verification code & welcome email to ${payload.user.email || cleanEmail}.`,
           { stayOnAuth: !alreadyVerified },
         );
         if (!alreadyVerified) {
-          setPhone(payload.user.phone || cleanPhone);
+          setEmail(payload.user.email || cleanEmail);
           setOtpDigits(['', '', '', '', '', '']);
-          setPhoneCooldown(60);
-          setView('verify-phone');
+          setEmailCooldown(60);
+          setView('verify-email');
         }
       } else {
         const payload = await runWithLoader(
@@ -148,41 +182,40 @@ export function AuthPage() {
       setLoading(false);
     }
   };
-  const handleVerifyPhoneOtp = async (e) => {
+  const handleVerifyEmailOtp = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     const code = otpDigits.join('');
     if (code.length !== 6) {
-      setErrorMsg('Enter the complete 6-digit OTP.');
+      setErrorMsg('Enter the complete 6-digit verification code.');
       return;
     }
-    const targetPhone = phone || user?.phone || '';
     setLoading(true);
     try {
-      await runWithLoader(() => api.verifyPhoneOtp(targetPhone, code), 400);
+      await runWithLoader(() => api.verifyEmailOtp(code), 400);
       if (user) {
-        updateLocalUser({ ...user, phoneVerified: true });
+        updateLocalUser({ ...user, emailVerified: true });
       }
-      showToast('Phone verified successfully!');
+      showToast('Email verified successfully!');
       navigateTo('home', { replace: true });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Invalid or expired OTP.');
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid or expired verification code.');
       setOtpDigits(['', '', '', '', '', '']);
       document.getElementById('otp-box-0')?.focus();
     } finally {
       setLoading(false);
     }
   };
-  const handleResendPhoneOtp = async () => {
-    if (phoneCooldown > 0) return;
+  const handleResendEmailOtp = async () => {
+    if (emailCooldown > 0) return;
     setErrorMsg('');
     setLoading(true);
     try {
-      await api.requestPhoneOtp(phone || user?.phone || undefined);
-      setPhoneCooldown(60);
-      showToast('A 6-digit OTP has been sent.');
+      await api.requestEmailOtp();
+      setEmailCooldown(60);
+      showToast(`Verification code resent to ${email || user?.email || 'your email'}.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not resend OTP.');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not resend verification code.');
     } finally {
       setLoading(false);
     }
@@ -255,8 +288,8 @@ export function AuthPage() {
           <p>One account for Web &amp; Mobile App</p>
           <div className="space-y-2.5">
             <h1 className="text-2xl font-bold tracking-tight">
-              {view === 'verify-phone'
-                ? 'Verify your mobile number.'
+              {view === 'verify-email'
+                ? 'Verify your email address.'
                 : view.startsWith('forgot')
                   ? 'Recover your RoomMitra account.'
                   : isSignUp
@@ -478,43 +511,47 @@ export function AuthPage() {
                     {loading
                       ? 'Please wait…'
                       : isSignUp
-                        ? 'Create Account & Verify Phone'
+                        ? 'Create Account'
                         : 'Log In'}
                   </button>
                 </form>
               </>
             )}
-            {/* 6-DIGIT PHONE OTP VERIFICATION */}
-            {view === 'verify-phone' && (
+            {/* 6-DIGIT EMAIL OTP VERIFICATION (SIGNUP / PROFILE VERIFY) */}
+            {view === 'verify-email' && (
               <div className="space-y-5">
                 <div>
                   <h2 className="text-[22px] sm:text-[24px] font-bold text-[#1c2423] tracking-tight">
-                    Verify Mobile Number
+                    Verify Your Email
                   </h2>
-                  <p className="text-[14px] text-[#606866] mt-1">
-                    Enter the 6-digit OTP sent to{' '}
+                  <p className="text-[14px] text-[#606866] mt-1 leading-relaxed">
+                    We sent a 6-digit verification code to{' '}
                     <span className="font-semibold text-[#1c2423]">
-                      {phone || user?.phone || 'your mobile'}
+                      {email || user?.email || 'your email'}
                     </span>
+                    . Check Spam/Promotions if you don&apos;t see it.
                   </p>
+                  <p className="text-[12px] text-[#606866] mt-1">Code expires in 15 minutes.</p>
                 </div>
                 {errorMsg && (
                   <div role="alert" className="form-error">
                     {errorMsg}
                   </div>
                 )}
-                <form onSubmit={handleVerifyPhoneOtp} className="space-y-5">
+                <form onSubmit={handleVerifyEmailOtp} className="space-y-5">
                   <div className="grid grid-cols-6 gap-2 sm:gap-3">
                     {otpDigits.map((digit, idx) => (
                       <input
                         key={idx}
-                        aria-label={`Code digit ${idx + 1}`}
+                        aria-label={`Verification code digit ${idx + 1}`}
                         id={`otp-box-${idx}`}
                         type="text"
                         inputMode="numeric"
-                        maxLength={1}
+                        autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                        maxLength={6}
                         value={digit}
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
+                        onPaste={(e) => handleOtpPaste(idx, e)}
                         onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                         className="h-13 py-3 text-center text-[20px] font-bold text-[#1c2423] bg-[#f7f8f8] border-2 border-[#c6cfcb] focus:border-brand rounded-lg focus:outline-none"
                       />
@@ -525,18 +562,18 @@ export function AuthPage() {
                     disabled={loading}
                     className="w-full h-12 rounded-lg bg-brand text-white text-[15px] font-semibold hover:bg-brand-hover disabled:opacity-60"
                   >
-                    {loading ? 'Verifying…' : 'Verify & Continue'}
+                    {loading ? 'Verifying…' : 'Verify Email'}
                   </button>
                 </form>
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-[13px]">
                     <button
                       type="button"
-                      disabled={phoneCooldown > 0 || loading}
-                      onClick={handleResendPhoneOtp}
+                      disabled={emailCooldown > 0 || loading}
+                      onClick={handleResendEmailOtp}
                       className="font-semibold text-[#1c2423] underline disabled:opacity-40"
                     >
-                      {phoneCooldown > 0 ? `Resend OTP in ${phoneCooldown}s` : 'Resend OTP'}
+                      {emailCooldown > 0 ? `Resend Code in ${emailCooldown}s` : 'Resend Code'}
                     </button>
                   </div>
                   <button
@@ -544,11 +581,8 @@ export function AuthPage() {
                     onClick={() => navigateTo('home', { replace: true })}
                     className="w-full h-11 rounded-lg border border-[#c6cfcb] bg-white text-[14px] font-semibold text-[#1c2423] hover:border-brand inline-flex items-center justify-center gap-1.5"
                   >
-                    Skip for now — Continue to RoomMitra <ArrowRight size={16} />
+                    Skip for now <ArrowRight size={16} />
                   </button>
-                  <p className="text-[12px] text-[#606866] text-center">
-                    If SMS OTP is unavailable, you can skip now and verify later from Profile.
-                  </p>
                 </div>
               </div>
             )}

@@ -306,6 +306,8 @@ export function AppStateProvider({ children }) {
   activeScreenRef.current = activeScreen;
   const activeChatIdRef = useRef(activeChatId);
   activeChatIdRef.current = activeChatId;
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
   const userRef = useRef(user);
   userRef.current = user;
   const cityRef = useRef(city);
@@ -1105,6 +1107,13 @@ export function AppStateProvider({ children }) {
         }
 
         if (uiMsg.visitCard) {
+          const mappedCard = mapVisitToUi(rawMsg.visitCard);
+          setScheduledVisits((prev) => {
+            const exists = prev.some((v) => v.id === mappedCard.id);
+            return exists
+              ? prev.map((v) => (v.id === mappedCard.id ? { ...v, ...mappedCard } : v))
+              : [mappedCard, ...prev];
+          });
           api
             .fetchMyScheduledVisits()
             .then((v) => setScheduledVisits(v.map(mapVisitToUi)))
@@ -1980,12 +1989,19 @@ export function AppStateProvider({ children }) {
             }),
           450
         );
+        if (res?.visit) {
+          const mappedVisit = mapVisitToUi(res.visit);
+          setScheduledVisits((prev) => [
+            mappedVisit,
+            ...prev.filter((v) => v.id !== mappedVisit.id),
+          ]);
+        }
+        if (res?.conversationId) {
+          setActiveChatId(res.conversationId);
+        }
         setActiveModal(null);
         showToast('Visit request sent! Check Inbox to coordinate.');
         await refreshAuthenticatedData();
-        if (res.conversationId) {
-          setActiveChatId(res.conversationId);
-        }
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not book visit');
       }
@@ -2025,6 +2041,11 @@ export function AppStateProvider({ children }) {
   const openChatForListing = useCallback(
     async (listingId) => {
       if (!requireAuth('message the lister')) return;
+      const existing = (conversationsRef.current || []).find((c) => c.listingId === listingId);
+      if (existing) {
+        await openChat(existing.id);
+        return;
+      }
       try {
         const conv = await runWithLoader(() => api.startConversation(listingId), 350);
         const msgs = await api.fetchConversationMessages(conv.id, 50);
@@ -2038,7 +2059,7 @@ export function AppStateProvider({ children }) {
         showToast(err instanceof Error ? err.message : 'Could not start conversation');
       }
     },
-    [navigateTo, requireAuth, runWithLoader, showToast]
+    [navigateTo, openChat, requireAuth, runWithLoader, showToast]
   );
 
   const sendChatMessage = useCallback(
@@ -2132,6 +2153,11 @@ export function AppStateProvider({ children }) {
     async (visitId) => {
       try {
         const cancelledVisit = await runWithLoader(() => api.cancelVisit(visitId), 400);
+        setScheduledVisits((prev) =>
+          prev.map((v) =>
+            v.id === visitId ? { ...v, apiStatus: 'CANCELLED', status: 'Cancelled' } : v
+          )
+        );
         await refreshAuthenticatedData();
         if (detailIdRef.current && (!cancelledVisit?.listingId || detailIdRef.current === cancelledVisit.listingId)) {
           api

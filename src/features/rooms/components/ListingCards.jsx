@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import {
   formatINR,
-  formatRoomLocationLine,
+  formatListingArea,
   formatVacancy,
   formatVacancyShort,
   getListingPhotos,
@@ -81,13 +81,17 @@ function DiscoveryCard({ item, compact = false, showFurnishing = true, isPreview
         </button>
       </div>
       <div className="stay-line">
-        <h3>
-          <button onClick={() => openDetail(item.id)}>
-            {compact ? item.locality : item.title}
+        <h3 className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => openDetail(item.id)}
+            className="block w-full truncate text-left"
+          >
+            {item.title}
           </button>
         </h3>
         <button
-          className="rate"
+          className="rate shrink-0"
           aria-label={compact ? 'Rate room' : 'Rate this room'}
           onClick={() => openRating(item.id)}
         >
@@ -96,11 +100,10 @@ function DiscoveryCard({ item, compact = false, showFurnishing = true, isPreview
           {!compact && <span>({item.reviews})</span>}
         </button>
       </div>
-      {!compact && (
-        <p>
-          {formatRoomLocationLine(item.locality, item.city || city, item.district)} · {item.distance} km
-        </p>
-      )}
+      <p className="truncate">
+        {formatListingArea(item.locality, item.city || city, item.district)}
+        {item.distance != null ? ` · ${Number(item.distance).toFixed(1)} km` : ''}
+      </p>
       <p>{details.filter(Boolean).join(' · ')}</p>
       {!compact && <p>{(item.amenities || []).slice(0, 4).join(' · ')}</p>}
       <div className="stay-line">
@@ -229,7 +232,8 @@ function StandardCard({ item, showFurnishing = true, isPreview = false }) {
             <p className="text-[13px] text-gray-500 flex items-center gap-1.5 mt-1">
               <MapPin size={16} strokeWidth={2} />
               <span className="truncate">
-                {formatRoomLocationLine(item.locality, item.city || city, item.district)} · {item.distance} km
+                {formatListingArea(item.locality, item.city || city, item.district)}
+                {item.distance != null ? ` · ${Number(item.distance).toFixed(1)} km` : ''}
               </span>
             </p>
           </div>

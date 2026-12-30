@@ -377,6 +377,7 @@ export default function DiscoveryPreview() {
         {
           id: crypto.randomUUID(),
           listingId,
+          visitorUserId: user?.id,
           date,
           time,
           title: detailData.title,

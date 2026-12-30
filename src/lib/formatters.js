@@ -17,19 +17,30 @@ export function getListingPhotos(item) {
 }
 
 /**
- * Formats room card location as `${locality}, ${city} (${district})` when
- * `district` is present and differs from `city` (case-insensitive).
+ * Formats room/mess area line cleanly, showing district in parentheses
+ * only when it differs from both city and locality.
  */
-export function formatRoomLocationLine(locality, city, district) {
+export function formatListingArea(locality, city, district) {
+  const parts = [];
   const cleanLocality = String(locality || '').trim();
   const cleanCity = String(city || '').trim();
   const cleanDistrict = String(district || '').trim();
 
-  if (cleanCity && cleanDistrict && cleanDistrict.toLowerCase() !== cleanCity.toLowerCase()) {
-    return cleanLocality
-      ? `${cleanLocality}, ${cleanCity} (${cleanDistrict})`
-      : `${cleanCity} (${cleanDistrict})`;
+  if (cleanLocality) parts.push(cleanLocality);
+  if (cleanCity && cleanCity.toLowerCase() !== cleanLocality.toLowerCase()) {
+    parts.push(cleanCity);
   }
+  const base = parts.join(', ');
+  if (
+    cleanDistrict &&
+    cleanDistrict.toLowerCase() !== cleanCity.toLowerCase() &&
+    cleanDistrict.toLowerCase() !== cleanLocality.toLowerCase()
+  ) {
+    return base ? `${base} (${cleanDistrict})` : cleanDistrict;
+  }
+  return base;
+}
 
-  return [cleanLocality, cleanCity || cleanDistrict].filter(Boolean).join(', ');
+export function formatRoomLocationLine(locality, city, district) {
+  return formatListingArea(locality, city, district);
 }

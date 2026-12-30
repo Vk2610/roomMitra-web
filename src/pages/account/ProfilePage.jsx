@@ -49,7 +49,8 @@ export function ProfilePage() {
     showToast,
   } = useAppState();
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const [phoneOtpNotice, setPhoneOtpNotice] = useState('');
+  const [emailOtpNotice, setEmailOtpNotice] = useState('');
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
   useEffect(() => {
     setAvatarFailed(false);
   }, [user?.avatarUrl]);
@@ -68,6 +69,23 @@ export function ProfilePage() {
       </div>
     );
   }
+  const handleStartEmailVerification = async () => {
+    setEmailOtpNotice('');
+    setSendingEmailOtp(true);
+    try {
+      await authApi.requestEmailOtp();
+      openAuth('verify-email');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not send verification code right now.';
+      setEmailOtpNotice(msg);
+      showToast(msg);
+    } finally {
+      setSendingEmailOtp(false);
+    }
+  };
   const handleQuickVacancy = async (room, delta) => {
     const nextVac = Math.max(0, Math.min(room.maxOccupancy || 10, (room.vacancy || 0) + delta));
     try {
@@ -105,30 +123,18 @@ export function ProfilePage() {
                     <h1 className="text-[21px] font-bold text-[#1c2423] leading-none">
                       {user.name}
                     </h1>
-                    {user.phoneVerified ? (
-                      <span className="px-2.5 py-0.5 rounded-lg bg-[#f1f4f3] border border-[#c6cfcb] text-[12px] font-semibold text-gray-800 inline-flex items-center gap-1">
-                        <BadgeCheck size={16} /> Verified Phone
+                    {user.emailVerified ? (
+                      <span className="px-2.5 py-0.5 rounded-lg bg-[#eff6f3] border border-[#c8dfd4] text-[12px] font-semibold text-[#0f513c] inline-flex items-center gap-1">
+                        <BadgeCheck size={16} /> Email Verified
                       </span>
                     ) : (
                       <button
                         type="button"
-                        onClick={async () => {
-                          setPhoneOtpNotice('');
-                          try {
-                            await authApi.requestPhoneOtp(user.phone || undefined);
-                            openAuth('verify-phone');
-                          } catch (err) {
-                            const msg =
-                              err instanceof Error
-                                ? err.message
-                                : 'Phone verification is temporarily unavailable right now.';
-                            setPhoneOtpNotice(msg);
-                            showToast(msg);
-                          }
-                        }}
-                        className="px-2.5 py-0.5 rounded-lg bg-brand text-white text-[12px] font-semibold"
+                        disabled={sendingEmailOtp}
+                        onClick={handleStartEmailVerification}
+                        className="px-2.5 py-0.5 rounded-lg bg-brand text-white text-[12px] font-semibold disabled:opacity-60"
                       >
-                        Verify Phone Now
+                        {sendingEmailOtp ? 'Sending…' : 'Verify Email'}
                       </button>
                     )}
                   </div>
@@ -136,12 +142,27 @@ export function ProfilePage() {
                     {user.phone || user.email}
                     {city ? ` · Discovering in ${city}` : ''}
                   </p>
-                  {phoneOtpNotice && (
+                  {!user.emailVerified && (
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-2 text-[12.5px] text-[#525c59]">
+                      <span>
+                        Verify your email ({user.email}) for account security &amp; recovery.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={sendingEmailOtp}
+                        onClick={handleStartEmailVerification}
+                        className="font-semibold text-[#0f513c] underline hover:opacity-80 disabled:opacity-50"
+                      >
+                        Verify your email
+                      </button>
+                    </div>
+                  )}
+                  {emailOtpNotice && (
                     <p
                       role="status"
-                      className="mt-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-1.5 text-[12.5px] text-[#525c59]"
+                      className="mt-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-1.5 text-[12.5px] text-[#902e23]"
                     >
-                      {phoneOtpNotice}
+                      {emailOtpNotice}
                     </p>
                   )}
                 </div>

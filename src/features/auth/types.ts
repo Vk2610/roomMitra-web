@@ -4,7 +4,8 @@ export interface User {
   email: string;
   phone: string | null;
   profilePictureUrl: string | null;
-  phoneVerified: boolean;
+  emailVerified: boolean;
+  phoneVerified?: boolean;
   createdAt: string;
 }
 

@@ -8,7 +8,7 @@ export const member = {
   name: 'Ananya Patil',
   initials: 'AP',
   email: 'ananya@example.com',
-  phoneVerified: true,
+  emailVerified: true,
 };
 export const roomData = stays.map((room, i) => ({
   ...room,
@@ -84,6 +84,7 @@ export const visits = [4, 1].map((index, i) => ({
   propertyTitle: roomData[index].title,
   locality: roomData[index].locality,
   visitorName: i ? 'Ananya' : 'Om',
+  visitorUserId: i ? member.id : 'visitor-om',
   listerUserId: roomData[index].owner.id,
   date: i ? 'Tomorrow' : 'Today',
   time: i ? '11:00 AM' : '5:30 PM',
