@@ -1,35 +1,34 @@
+import {
+  DELETE_MY_ACCOUNT_MUTATION,
+  LOGIN_MUTATION,
+  LOGOUT_MUTATION,
+  ME_QUERY,
+  REGISTER_MUTATION,
+  REQUEST_EMAIL_OTP_MUTATION,
+  REQUEST_PASSWORD_RESET_MUTATION,
+  RESET_PASSWORD_MUTATION,
+  SUPPORTED_CITIES_QUERY,
+  UPDATE_PROFILE_MUTATION,
+  VERIFY_EMAIL_OTP_MUTATION,
+} from '../../../graphql/authQueries';
 import { graphqlRequest } from '../../../lib/graphqlClient';
 import type { AuthPayload, CityInfo, RegisterInput, User } from '../types';
 
-const USER_FIELDS = `
-  id name email phone profilePictureUrl emailVerified createdAt
-`;
-
 export async function fetchMe(skipUnauthenticatedHandler = true): Promise<User> {
-  const data = await graphqlRequest<{ me: User }>(
-    `query Me { me { ${USER_FIELDS} } }`,
-    undefined,
-    { skipUnauthenticatedHandler }
-  );
+  const data = await graphqlRequest<{ me: User }>(ME_QUERY, undefined, {
+    skipUnauthenticatedHandler,
+  });
   return data.me;
 }
 
 export async function fetchSupportedCities(): Promise<CityInfo[]> {
-  const data = await graphqlRequest<{ supportedCities: CityInfo[] }>(
-    `query SupportedCities { supportedCities { name isActive note } }`
-  );
+  const data = await graphqlRequest<{ supportedCities: CityInfo[] }>(SUPPORTED_CITIES_QUERY);
   return data.supportedCities;
 }
 
 export async function registerAccount(input: RegisterInput): Promise<AuthPayload> {
   const data = await graphqlRequest<{ register: AuthPayload }, { input: RegisterInput }>(
-    `mutation Register($input: RegisterInput!) {
-      register(input: $input) {
-        accessToken
-        refreshToken
-        user { ${USER_FIELDS} }
-      }
-    }`,
+    REGISTER_MUTATION,
     { input },
     { skipAuth: true, skipUnauthenticatedHandler: true }
   );
@@ -38,13 +37,7 @@ export async function registerAccount(input: RegisterInput): Promise<AuthPayload
 
 export async function loginUser(email: string, password: string): Promise<AuthPayload> {
   const data = await graphqlRequest<{ login: AuthPayload }, { email: string; password: string }>(
-    `mutation Login($email: String!, $password: String!) {
-      login(email: $email, password: $password) {
-        accessToken
-        refreshToken
-        user { ${USER_FIELDS} }
-      }
-    }`,
+    LOGIN_MUTATION,
     { email, password },
     { skipAuth: true, skipUnauthenticatedHandler: true }
   );
@@ -52,24 +45,20 @@ export async function loginUser(email: string, password: string): Promise<AuthPa
 }
 
 export async function logoutSession(): Promise<boolean> {
-  const data = await graphqlRequest<{ logout: boolean }>(
-    `mutation Logout { logout }`,
-    undefined,
-    { skipUnauthenticatedHandler: true }
-  );
+  const data = await graphqlRequest<{ logout: boolean }>(LOGOUT_MUTATION, undefined, {
+    skipUnauthenticatedHandler: true,
+  });
   return data.logout;
 }
 
 export async function requestEmailOtp(): Promise<boolean> {
-  const data = await graphqlRequest<{ requestEmailOtp: boolean }>(
-    `mutation RequestEmailOtp { requestEmailOtp }`
-  );
+  const data = await graphqlRequest<{ requestEmailOtp: boolean }>(REQUEST_EMAIL_OTP_MUTATION);
   return data.requestEmailOtp;
 }
 
 export async function verifyEmailOtp(otp: string): Promise<boolean> {
   const data = await graphqlRequest<{ verifyEmailOtp: boolean }, { otp: string }>(
-    `mutation VerifyEmailOtp($otp: String!) { verifyEmailOtp(otp: $otp) }`,
+    VERIFY_EMAIL_OTP_MUTATION,
     { otp }
   );
   return data.verifyEmailOtp;
@@ -82,18 +71,13 @@ export async function updateProfile(params: {
   const data = await graphqlRequest<
     { updateProfile: User },
     { name?: string; profilePictureUrl?: string | null }
-  >(
-    `mutation UpdateProfile($name: String, $profilePictureUrl: String) {
-      updateProfile(name: $name, profilePictureUrl: $profilePictureUrl) { ${USER_FIELDS} }
-    }`,
-    params
-  );
+  >(UPDATE_PROFILE_MUTATION, params);
   return data.updateProfile;
 }
 
 export async function requestPasswordReset(email: string): Promise<boolean> {
   const data = await graphqlRequest<{ requestPasswordReset: boolean }, { email: string }>(
-    `mutation RequestPasswordReset($email: String!) { requestPasswordReset(email: $email) }`,
+    REQUEST_PASSWORD_RESET_MUTATION,
     { email },
     { skipAuth: true, skipUnauthenticatedHandler: true }
   );
@@ -109,9 +93,7 @@ export async function resetPassword(
     { resetPassword: boolean },
     { email: string; otp: string; newPassword: string }
   >(
-    `mutation ResetPassword($email: String!, $otp: String!, $newPassword: string!) {
-      resetPassword(email: $email, otp: $otp, newPassword: $newPassword)
-    }`,
+    RESET_PASSWORD_MUTATION,
     { email, otp, newPassword },
     { skipAuth: true, skipUnauthenticatedHandler: true }
   );
@@ -122,12 +104,6 @@ export async function deleteMyAccount(password: string, reason?: string): Promis
   const data = await graphqlRequest<
     { deleteMyAccount: boolean },
     { password: string; reason?: string }
-  >(
-    `mutation DeleteMyAccount($password: String!, $reason: String) {
-      deleteMyAccount(password: $password, reason: $reason)
-    }`,
-    { password, reason },
-    { skipUnauthenticatedHandler: true }
-  );
+  >(DELETE_MY_ACCOUNT_MUTATION, { password, reason }, { skipUnauthenticatedHandler: true });
   return data.deleteMyAccount;
 }

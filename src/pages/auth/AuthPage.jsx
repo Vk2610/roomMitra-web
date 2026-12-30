@@ -20,6 +20,7 @@ export function AuthPage() {
     setAuthMode,
     completeAuth,
     updateLocalUser,
+    handleLocalSessionClear,
     runWithLoader,
     navigateBack,
     navigateTo,
@@ -260,6 +261,9 @@ export function AuthPage() {
         () => api.resetPassword(resetEmail.trim().toLowerCase(), resetOtp.trim(), newPassword),
         450,
       );
+      if (user) {
+        handleLocalSessionClear?.('LOGOUT', true);
+      }
       setAuthMode('signin');
       setEmail(resetEmail.trim().toLowerCase());
       setPassword('');
@@ -267,7 +271,7 @@ export function AuthPage() {
       setNewPassword('');
       setConfirmNewPassword('');
       setView('auth');
-      showToast('Password updated! Log in with your new password.');
+      showToast('Password updated! All active sessions signed out—please log in.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not reset password.');
     } finally {
@@ -644,7 +648,10 @@ export function AuthPage() {
                   <p className="text-[14px] text-[#606866] mt-1">
                     If an account exists for{' '}
                     <span className="font-semibold text-[#1c2423]">{resetEmail}</span>, a 6-digit
-                    OTP was sent.
+                    OTP was sent. Check Spam/Promotions if you don&apos;t see it.
+                  </p>
+                  <p className="text-[12px] text-[#606866] mt-1">
+                    All active sessions will be signed out once your password is changed.
                   </p>
                 </div>
                 {errorMsg && (
