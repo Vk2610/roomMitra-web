@@ -27,11 +27,20 @@ export function ScheduleVisitModal() {
     visitTime,
     setVisitTime,
     detailId,
+    detailData,
     listings,
+    searchResults = [],
+    wishlistItems = [],
     confirmBookVisit,
   } = useAppState();
   const idempotencyKeyRef = useRef(generateUuid());
-  const item = listings.find((x) => x.id === detailId) || listings[0];
+  const pool = [
+    ...(detailData ? [detailData] : []),
+    ...listings,
+    ...searchResults,
+    ...wishlistItems,
+  ];
+  const item = detailId ? pool.find((x) => x.id === detailId) || null : null;
   const selectedIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(visitDate)
     ? visitDate
     : getUpcomingDateOptions()[1].iso;
@@ -54,7 +63,6 @@ export function ScheduleVisitModal() {
       className="z-[60]"
     >
       <div className="dialog-body ScheduleVisitModal">
-        <div className="hidden sm:hidden" />
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-[19px] font-bold text-[#1c2423]">Schedule Site Visit</h3>

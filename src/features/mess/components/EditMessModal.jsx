@@ -35,11 +35,16 @@ export function EditMessModal() {
   if (activeModal !== 'edit-mess' || editTarget?.type !== 'mess') return null;
   const mess = editTarget.item;
 
+  const closeEdit = () => {
+    setActiveModal(null);
+    setEditTarget(null);
+  };
+
   return (
     <ModalFrame
       label="Edit Mess"
       onClick={(e) => {
-        if (e.target === e.currentTarget) setActiveModal(null);
+        if (e.target === e.currentTarget) closeEdit();
       }}
       className="z-[70]"
     >
@@ -49,7 +54,7 @@ export function EditMessModal() {
           <button
             aria-label="Close"
             type="button"
-            onClick={() => setActiveModal(null)}
+            onClick={closeEdit}
             className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] flex items-center justify-center"
           >
             <X size={16} />
@@ -71,6 +76,8 @@ export function EditMessModal() {
             </label>
             <input
               type="number"
+              min={40}
+              max={400}
               value={editMessDailyRate}
               onChange={(e) => setEditMessDailyRate(Number(e.target.value))}
               className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
@@ -82,6 +89,8 @@ export function EditMessModal() {
             </label>
             <input
               type="number"
+              min={1200}
+              max={8000}
               value={editMessTiffinRate}
               onChange={(e) => setEditMessTiffinRate(Number(e.target.value))}
               className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
@@ -103,17 +112,31 @@ export function EditMessModal() {
           type="button"
           disabled={editSaving}
           onClick={async () => {
+            const cleanTimings = editMessTimings.trim();
+            const dailyNum = Number(editMessDailyRate);
+            const tiffinNum = Number(editMessTiffinRate);
+            if (!cleanTimings) {
+              showToast('Mess timings cannot be empty');
+              return;
+            }
+            if (!Number.isFinite(dailyNum) || dailyNum < 40 || dailyNum > 400) {
+              showToast('Daily rate must be between ₹40 and ₹400');
+              return;
+            }
+            if (!Number.isFinite(tiffinNum) || tiffinNum < 1200 || tiffinNum > 8000) {
+              showToast('Monthly tiffin rate must be between ₹1,200 and ₹8,000');
+              return;
+            }
             setEditSaving(true);
             try {
               await messApi.updateMessListing({
                 id: mess.id,
-                timings: editMessTimings,
-                dailyRate: editMessDailyRate,
-                monthlyTiffinRate: editMessTiffinRate,
-                menuHighlight: editMessMenu,
+                timings: cleanTimings,
+                dailyRate: Math.round(dailyNum),
+                monthlyTiffinRate: Math.round(tiffinNum),
+                menuHighlight: editMessMenu.trim(),
               });
-              setActiveModal(null);
-              setEditTarget(null);
+              closeEdit();
               await Promise.allSettled([
                 refreshAuthenticatedData(),
                 refreshMesses(activeLocation || city, '', 'All'),

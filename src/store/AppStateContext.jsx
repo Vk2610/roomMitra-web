@@ -1,5 +1,13 @@
 import { Star } from 'lucide-react';
-import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createDefaultFilters } from '../lib/filterEngine';
 import * as authApi from '../features/auth/api/authApi';
 import * as roomApi from '../features/rooms/api/roomApi';
@@ -31,6 +39,7 @@ import {
   suggestionToActiveLocation,
 } from './locationStore';
 import {
+  buildRoomFilterInput,
   mapCategoryToApi,
   mapConversationToUi,
   mapDietToApi,
@@ -63,6 +72,8 @@ export const AppStateContext = createContext(null);
 const PATH_TO_SCREEN = {
   '/': 'landing',
   '/about': 'about',
+  '/privacy': 'privacy',
+  '/terms': 'terms',
   '/rooms': 'home',
   '/home': 'home',
   '/mess': 'mess',
@@ -88,6 +99,8 @@ const PATH_TO_SCREEN = {
 const SCREEN_TO_PATH = {
   landing: '/',
   about: '/about',
+  privacy: '/privacy',
+  terms: '/terms',
   home: '/rooms',
   mess: '/mess',
   search: '/search',
@@ -99,16 +112,51 @@ const SCREEN_TO_PATH = {
   'list-mess': '/list-mess',
   wishlist: '/wishlist',
   messages: '/inbox',
-  chat: '/inbox',
+  chat: '/chat',
   notifications: '/notifications',
   profile: '/profile',
   auth: '/auth',
   '404': '/404',
 };
 
-function resolveScreenFromPath(pathname) {
+function parseRouteFromLocation(pathname, search = '') {
   const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
-  return PATH_TO_SCREEN[clean.toLowerCase()] || '404';
+  const params = new URLSearchParams(search || '');
+  const queryId = (params.get('id') || '').trim();
+  const queryChatId = (params.get('chat') || '').trim();
+  const queryText = (params.get('q') || '').trim();
+
+  if (/^\/detail\/([^/]+)$/i.test(clean)) {
+    const id = decodeURIComponent(clean.slice('/detail/'.length));
+    return { screen: 'detail', detailId: id, chatId: '', query: '' };
+  }
+  if (/^\/(?:inbox|chat)\/([^/]+)$/i.test(clean)) {
+    const id = decodeURIComponent(clean.replace(/^\/(?:inbox|chat)\//i, ''));
+    return { screen: 'chat', detailId: '', chatId: id, query: '' };
+  }
+
+  const screen = PATH_TO_SCREEN[clean.toLowerCase()] || '404';
+  return {
+    screen,
+    detailId: screen === 'detail' ? queryId : '',
+    chatId: screen === 'chat' || screen === 'messages' ? queryChatId : '',
+    query: screen === 'results' || screen === 'search' ? queryText : '',
+  };
+}
+
+function buildUrlForScreen(screen, opts = {}) {
+  const basePath = SCREEN_TO_PATH[screen];
+  if (!basePath) return null;
+  if (screen === 'detail' && opts.detailId) {
+    return `${basePath}?id=${encodeURIComponent(opts.detailId)}`;
+  }
+  if ((screen === 'chat' || screen === 'messages') && opts.chatId) {
+    return `${basePath}?chat=${encodeURIComponent(opts.chatId)}`;
+  }
+  if (screen === 'results' && opts.query) {
+    return `${basePath}?q=${encodeURIComponent(opts.query)}`;
+  }
+  return basePath;
 }
 
 function getTomorrowIsoDate() {
@@ -156,6 +204,16 @@ export function createFreshListWizard(loc = null) {
   };
 }
 
+export function createFreshAuthDraft() {
+  return {
+    fullName: '',
+    phone: '',
+    email: '',
+    password: '',
+    acceptedTerms: false,
+  };
+}
+
 export function createFreshMessWizard(loc = null) {
   return {
     name: '',
@@ -179,10 +237,13 @@ export function createFreshMessWizard(loc = null) {
 }
 
 export function AppStateProvider({ children }) {
-  const [activeScreen, setActiveScreen] = useState(() =>
-    typeof window !== 'undefined' ? resolveScreenFromPath(window.location.pathname) : 'landing'
-  );
-  const [history, setHistory] = useState([]);
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? parseRouteFromLocation(window.location.pathname, window.location.search)
+      : { screen: 'landing', detailId: '', chatId: '', query: '' };
+
+  const [activeScreen, setActiveScreen] = useState(initialRoute.screen);
+  const historyRef = useRef([]);
   const [activeLocation, setActiveLocationState] = useState(() => readCachedLocation());
   const [locationStatus, setLocationStatus] = useState(() =>
     readCachedLocation() ? 'READY' : 'INITIALIZING'
@@ -224,14 +285,16 @@ export function AppStateProvider({ children }) {
   const [messWizard, setMessWizard] = useState(() => createFreshMessWizard(readCachedLocation()));
 
   // Search & Filter State
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchDraft, setSearchDraft] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialRoute.query || '');
+  const [searchDraft, setSearchDraft] = useState(initialRoute.query || '');
   const [searchCoords, setSearchCoords] = useState(null);
   const [searchScope, setSearchScope] = useState(() => {
+    if (initialRoute.query) return 'FREE_TEXT';
     const cached = readCachedLocation();
     return cached?.scope === 'DISTRICT' ? 'DISTRICT' : 'LOCALITY';
   });
   const [searchDistrict, setSearchDistrict] = useState(() => {
+    if (initialRoute.query) return null;
     const cached = readCachedLocation();
     return cached?.district || cached?.city || null;
   });
@@ -242,12 +305,11 @@ export function AppStateProvider({ children }) {
   const [draftFilters, setDraftFilters] = useState(createDefaultFilters);
 
   // Detail & Map State
-  const [detailId, setDetailId] = useState('');
+  const [detailId, setDetailId] = useState(initialRoute.detailId || '');
   const [detailData, setDetailData] = useState(null);
   const [detailMovingInCost, setDetailMovingInCost] = useState(null);
   const [detailReviews, setDetailReviews] = useState(null);
   const [detailSlide, setDetailSlide] = useState(0);
-  const [mapRadius, setMapRadius] = useState(3);
   const [mapLayerMode, setMapLayerMode] = useState('BOTH');
   const [mapDietType, setMapDietType] = useState('ALL');
   const [mapPins, setMapPins] = useState([]);
@@ -273,7 +335,7 @@ export function AppStateProvider({ children }) {
   const [inboxTab, setInboxTab] = useState('all');
   const [notifTab, setNotifTab] = useState('all');
   const [profileTab, setProfileTab] = useState('visits');
-  const [activeChatId, setActiveChatId] = useState('');
+  const [activeChatId, setActiveChatId] = useState(initialRoute.chatId || '');
   const [stompConnected, setStompConnected] = useState(false);
 
   const [scheduledVisits, setScheduledVisits] = useState([]);
@@ -289,14 +351,14 @@ export function AppStateProvider({ children }) {
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [pushPayload, setPushPayload] = useState(null);
-  const [isInitialLoading, setIsInitialLoading] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    return resolveScreenFromPath(window.location.pathname) !== '404';
-  });
+  const [isInitialLoading, setIsInitialLoading] = useState(() => initialRoute.screen !== '404');
   const [loadProgress, setLoadProgress] = useState(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [actionProgress, setActionProgress] = useState(null);
   const [authMode, setAuthMode] = useState('signin'); // 'signin' | 'signup'
+  // In-memory only so opening /privacy or /terms never erases typed sign-up fields
+  // without ever persisting passwords to localStorage/sessionStorage.
+  const [authDraft, setAuthDraft] = useState(createFreshAuthDraft);
   const [user, setUser] = useState(() => {
     const stored = getStoredUser();
     return stored ? mapUserToUi(stored) : null;
@@ -332,13 +394,38 @@ export function AppStateProvider({ children }) {
   messDietFilterRef.current = messDietFilter;
   const homeCategoryRef = useRef(homeCategory);
   homeCategoryRef.current = homeCategory;
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const resultsCategoryRef = useRef(resultsCategory);
+  resultsCategoryRef.current = resultsCategory;
+  const sortByRef = useRef(sortBy);
+  sortByRef.current = sortBy;
+  const searchQueryRef = useRef(searchQuery);
+  searchQueryRef.current = searchQuery;
+  const listWizardRef = useRef(listWizard);
+  listWizardRef.current = listWizard;
+  const messWizardRef = useRef(messWizard);
+  messWizardRef.current = messWizard;
+  const ratingModalRef = useRef(ratingModal);
+  ratingModalRef.current = ratingModal;
+  const reportModalRef = useRef(reportModal);
+  reportModalRef.current = reportModal;
+  const detailDataRef = useRef(detailData);
+  detailDataRef.current = detailData;
+  const listingsRef = useRef(listings);
+  listingsRef.current = listings;
+  const myListingsRef = useRef(myListings);
+  myListingsRef.current = myListings;
+  const searchResultsRef = useRef(searchResults);
+  searchResultsRef.current = searchResults;
+  const wishlistItemsRef = useRef(wishlistItems);
+  wishlistItemsRef.current = wishlistItems;
+  const savedIdsRef = useRef(savedIds);
+  savedIdsRef.current = savedIds;
 
   // Async loading, hydration, and error states (centralized)
   const [isAuthLoading, setIsAuthLoading] = useState(() =>
     Boolean(typeof window !== 'undefined' && getAccessToken())
-  );
-  const [authHydrated, setAuthHydrated] = useState(
-    () => !(typeof window !== 'undefined' && getAccessToken())
   );
   const [homeLoading, setHomeLoading] = useState(true);
   const [homeHasLoaded, setHomeHasLoaded] = useState(false);
@@ -386,8 +473,19 @@ export function AppStateProvider({ children }) {
   const mapReqIdRef = useRef(0);
   const authDataReqIdRef = useRef(0);
   const chatReqIdRef = useRef(0);
+  const searchAbortRef = useRef(null);
+  const mapAbortRef = useRef(null);
   const detailIdRef = useRef(detailId);
   detailIdRef.current = detailId;
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
+      searchAbortRef.current?.abort();
+      mapAbortRef.current?.abort();
+    };
+  }, []);
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -496,119 +594,115 @@ export function AppStateProvider({ children }) {
     }
   }, []);
 
-  const navigateTo = useCallback(
-    (screen, opts = {}) => {
-      if (!opts.replace) {
-        setHistory((prev) => {
-          if (activeScreenRef.current === screen) return prev;
-          const next = [...prev, activeScreenRef.current];
-          return next.length > 14 ? next.slice(next.length - 14) : next;
-        });
+  const navigateTo = useCallback((screen, opts = {}) => {
+    if (!opts.replace && activeScreenRef.current !== screen) {
+      const nextHist = [...historyRef.current, activeScreenRef.current];
+      historyRef.current = nextHist.length > 14 ? nextHist.slice(nextHist.length - 14) : nextHist;
+    }
+    if (screen === 'filter') {
+      const curFilters = filtersRef.current;
+      setDraftFilters({
+        ...curFilters,
+        roomTypes: [...curFilters.roomTypes],
+        furnishing: [...curFilters.furnishing],
+        amenities: [...curFilters.amenities],
+      });
+    }
+    if (screen === 'search') {
+      setSearchDraft(searchQueryRef.current);
+    }
+    if (screen === 'list-room') {
+      const curWizard = listWizardRef.current;
+      if (curWizard.publishedListingId) {
+        setListWizard(createFreshListWizard(activeLocationRef.current));
+      } else if (curWizard.approxLat == null && activeLocationRef.current) {
+        setListWizard((prev) => ({
+          ...prev,
+          city: prev.city || activeLocationRef.current.city || '',
+          locality: prev.locality || activeLocationRef.current.locality || '',
+          district:
+            prev.district ||
+            activeLocationRef.current.district ||
+            activeLocationRef.current.city ||
+            '',
+          approxLat: activeLocationRef.current.lat,
+          approxLng: activeLocationRef.current.lng,
+        }));
       }
-      if (screen === 'filter') {
-        setDraftFilters({
-          ...filters,
-          roomTypes: [...filters.roomTypes],
-          furnishing: [...filters.furnishing],
-          amenities: [...filters.amenities],
-        });
+    }
+    if (screen === 'list-mess') {
+      const curMessWizard = messWizardRef.current;
+      if (curMessWizard.publishedMessId) {
+        setMessWizard(createFreshMessWizard(activeLocationRef.current));
+      } else if (curMessWizard.approxLat == null && activeLocationRef.current) {
+        setMessWizard((prev) => ({
+          ...prev,
+          city: prev.city || activeLocationRef.current.city || '',
+          locality: prev.locality || activeLocationRef.current.locality || '',
+          approxLat: activeLocationRef.current.lat,
+          approxLng: activeLocationRef.current.lng,
+        }));
       }
-      if (screen === 'search') {
-        setSearchDraft(searchQuery);
-      }
-      if (screen === 'list-room') {
-        if (listWizard.publishedListingId) {
-          setListWizard(createFreshListWizard(activeLocationRef.current));
-        } else if (listWizard.approxLat == null && activeLocationRef.current) {
-          setListWizard((prev) => ({
-            ...prev,
-            city: prev.city || activeLocationRef.current.city || '',
-            locality: prev.locality || activeLocationRef.current.locality || '',
-            district:
-              prev.district ||
-              activeLocationRef.current.district ||
-              activeLocationRef.current.city ||
-              '',
-            approxLat: activeLocationRef.current.lat,
-            approxLng: activeLocationRef.current.lng,
-          }));
-        }
-      }
-      if (screen === 'list-mess') {
-        if (messWizard.publishedMessId) {
-          setMessWizard(createFreshMessWizard(activeLocationRef.current));
-        } else if (messWizard.approxLat == null && activeLocationRef.current) {
-          setMessWizard((prev) => ({
-            ...prev,
-            city: prev.city || activeLocationRef.current.city || '',
-            locality: prev.locality || activeLocationRef.current.locality || '',
-            approxLat: activeLocationRef.current.lat,
-            approxLng: activeLocationRef.current.lng,
-          }));
-        }
-      }
-      setActiveScreen(screen);
-      if (typeof window !== 'undefined' && SCREEN_TO_PATH[screen]) {
-        const nextPath = SCREEN_TO_PATH[screen];
-        if (window.location.pathname !== nextPath) {
-          if (opts.replace) {
-            window.history.replaceState({}, '', nextPath);
-          } else {
-            window.history.pushState({}, '', nextPath);
-          }
+    }
+    setActiveScreen(screen);
+    if (typeof window !== 'undefined') {
+      const nextUrl = buildUrlForScreen(screen, opts);
+      const curUrl = `${window.location.pathname}${window.location.search}`;
+      if (nextUrl && curUrl !== nextUrl) {
+        if (opts.replace) {
+          window.history.replaceState({}, '', nextUrl);
+        } else {
+          window.history.pushState({}, '', nextUrl);
         }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    },
-    [
-      filters,
-      searchQuery,
-      listWizard.publishedListingId,
-      listWizard.approxLat,
-      messWizard.publishedMessId,
-      messWizard.approxLat,
-    ]
-  );
-
-  const navigateBack = useCallback(() => {
-    setHistory((prev) => {
-      if (prev.length === 0) {
-        setActiveScreen('home');
-        if (typeof window !== 'undefined' && window.location.pathname !== '/rooms') {
-          window.history.pushState({}, '', '/rooms');
-        }
-        return [];
-      }
-      const copy = [...prev];
-      const last = copy.pop() || 'home';
-      setActiveScreen(last);
-      if (typeof window !== 'undefined' && SCREEN_TO_PATH[last]) {
-        window.history.pushState({}, '', SCREEN_TO_PATH[last]);
-      }
-      return copy;
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, []);
 
-  const openAuth = useCallback(
-    (mode = 'signin') => {
-      setAuthMode(mode);
-      setHistory((prev) => {
-        if (activeScreenRef.current === 'auth') return prev;
-        return [...prev, activeScreenRef.current].slice(-14);
-      });
-      setActiveScreen('auth');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/auth') {
+  const navigateBack = useCallback(() => {
+    const stack = historyRef.current;
+    const target = stack.length > 0 ? stack.pop() || 'home' : 'home';
+    setActiveScreen(target);
+    if (typeof window !== 'undefined') {
+      const nextUrl =
+        target === 'detail' && detailIdRef.current
+          ? buildUrlForScreen('detail', { detailId: detailIdRef.current })
+          : target === 'chat' && activeChatIdRef.current
+            ? buildUrlForScreen('chat', { chatId: activeChatIdRef.current })
+            : SCREEN_TO_PATH[target] || '/rooms';
+      const curUrl = `${window.location.pathname}${window.location.search}`;
+      if (curUrl !== nextUrl) {
+        window.history.pushState({}, '', nextUrl);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const openAuth = useCallback((mode = 'signin') => {
+    setAuthMode(mode);
+    if (activeScreenRef.current !== 'auth') {
+      const nextHist = [...historyRef.current, activeScreenRef.current];
+      historyRef.current = nextHist.length > 14 ? nextHist.slice(nextHist.length - 14) : nextHist;
+    }
+    setActiveScreen('auth');
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname !== '/auth') {
         window.history.pushState({}, '', '/auth');
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    },
-    []
-  );
+    }
+  }, []);
 
   const requireAuth = useCallback(
     (actionLabel) => {
-      if (userRef.current && getAccessToken()) return true;
+      if (userRef.current && getAccessToken()) {
+        if (!userRef.current.emailVerified) {
+          showToast('Please verify your email address to continue.');
+          openAuth('verify-email');
+          return false;
+        }
+        return true;
+      }
       showToast(actionLabel ? `Please sign in to ${actionLabel}` : 'Please sign in to continue');
       openAuth('signin');
       return false;
@@ -868,7 +962,7 @@ export function AppStateProvider({ children }) {
           api.fetchRecentSearches(),
         ]);
 
-      if (reqId !== authDataReqIdRef.current) return;
+      if (reqId !== authDataReqIdRef.current || !getAccessToken()) return;
 
       if (wishlistRes.status === 'fulfilled') {
         const mapped = wishlistRes.value.map((r) => mapRoomToUi(r, 'card'));
@@ -922,9 +1016,11 @@ export function AppStateProvider({ children }) {
     (reason = 'LOGOUT', broadcast = true) => {
       stompManager.disconnect();
       clearAuthSession(reason, broadcast);
+      authDataReqIdRef.current += 1;
+      chatReqIdRef.current += 1;
+      detailReqIdRef.current += 1;
       setUser(null);
       setIsAuthLoading(false);
-      setAuthHydrated(true);
       setSavedIds(new Set());
       setWishlistItems([]);
       setMyListings([]);
@@ -933,8 +1029,29 @@ export function AppStateProvider({ children }) {
       setScheduledVisits([]);
       setConversations([]);
       setNotifications([]);
+      setNotifPreferences({
+        inquiryAlertsEnabled: true,
+        listingChangeAlertsEnabled: true,
+        newListingAlertsEnabled: false,
+      });
       setRecentSearches([]);
       setActiveChatId('');
+      setDetailId((cur) => cur);
+      setDetailData(null);
+      setDetailMovingInCost(null);
+      setDetailReviews(null);
+      setHoverPeek(null);
+      setRatingModal(null);
+      setReportModal(null);
+      setActiveModal(null);
+      setEditTarget(null);
+      setDeleteTarget(null);
+      setVisitFollowupModal(null);
+      setMessDetailModal(null);
+      setListWizard(createFreshListWizard(activeLocationRef.current));
+      setMessWizard(createFreshMessWizard(activeLocationRef.current));
+      setAuthDraft(createFreshAuthDraft());
+      setListings((prev) => prev.map((item) => (item.isSaved ? { ...item, isSaved: false } : item)));
       setAuthDataLoading(false);
       setAuthDataHasLoaded(false);
       setWishlistError(null);
@@ -981,10 +1098,13 @@ export function AppStateProvider({ children }) {
           setUser(mapUserToUi(stored));
           stompManager.connect();
           refreshAuthenticatedData();
+          if (activeScreenRef.current === 'auth' && stored.emailVerified) {
+            navigateTo('home', { replace: true });
+          }
         }
       }
     });
-  }, [handleLocalSessionClear, openAuth, refreshAuthenticatedData, showToast]);
+  }, [handleLocalSessionClear, navigateTo, openAuth, refreshAuthenticatedData, showToast]);
 
   // STOMP Live Callbacks (Phases 5 & 6)
   useEffect(() => {
@@ -1002,6 +1122,9 @@ export function AppStateProvider({ children }) {
               const serverClientIds = new Set(
                 mapped.map((m) => m.clientMessageId).filter(Boolean)
               );
+              const serverSentBodies = new Set(
+                mapped.filter((m) => m.sender === 'user').map((m) => String(m.text || '').trim())
+              );
               let retryQueue = [];
               setConversations((prev) =>
                 prev.map((c) => {
@@ -1010,7 +1133,8 @@ export function AppStateProvider({ children }) {
                     (m) =>
                       m.deliveryStatus === 'failed' &&
                       m.clientMessageId &&
-                      !serverClientIds.has(m.clientMessageId)
+                      !serverClientIds.has(m.clientMessageId) &&
+                      !serverSentBodies.has(String(m.text || '').trim())
                   );
                   retryQueue = pendingFailed;
                   const retried = pendingFailed.map((m) => ({
@@ -1227,14 +1351,13 @@ export function AppStateProvider({ children }) {
         const cachedLoc = readCachedLocation();
         const token = getAccessToken();
 
-        // 1. Validate stored JWT + load supportedCities + auth data in parallel
+        // 1. Validate stored JWT FIRST before launching authenticated user queries
         const authTask = (async () => {
           if (!token) {
             if (!cancelled) {
               setIsAuthLoading(false);
-              setAuthHydrated(true);
             }
-            return;
+            return false;
           }
           setIsAuthLoading(true);
           try {
@@ -1244,7 +1367,9 @@ export function AppStateProvider({ children }) {
               setUser(uiUser);
               persistStoredUser(me);
               stompManager.connect();
+              return true;
             }
+            return false;
           } catch (err) {
             if (
               !cancelled &&
@@ -1253,13 +1378,54 @@ export function AppStateProvider({ children }) {
             ) {
               handleLocalSessionClear('LOGOUT', false);
             }
+            return false;
           } finally {
             if (!cancelled) {
               setIsAuthLoading(false);
-              setAuthHydrated(true);
             }
           }
         })();
+
+        const authAndPrivateDataTask = (async () => {
+          const isAuthenticated = await authTask;
+          if (isAuthenticated && !cancelled) {
+            await refreshAuthenticatedData();
+          } else if (!cancelled) {
+            setAuthDataLoading(false);
+          }
+        })();
+
+        const initialDetailTask =
+          initialRoute.screen === 'detail' && initialRoute.detailId
+            ? (async () => {
+                setDetailLoading(true);
+                setDetailReviewsLoading(true);
+                const [detailRes, reviewsRes] = await Promise.allSettled([
+                  api.fetchRoomDetail(initialRoute.detailId),
+                  api.fetchRoomReviews(initialRoute.detailId),
+                ]);
+                if (cancelled) return;
+                if (detailRes.status === 'fulfilled') {
+                  const uiRoom = mapRoomToUi(detailRes.value.listing, 'detail');
+                  setDetailData(uiRoom);
+                  setDetailMovingInCost(detailRes.value.movingInCost);
+                  setListings((prev) =>
+                    prev.some((x) => x.id === uiRoom.id)
+                      ? prev.map((x) => (x.id === uiRoom.id ? uiRoom : x))
+                      : [uiRoom, ...prev]
+                  );
+                } else {
+                  setDetailError('This room is unavailable or could not be loaded.');
+                }
+                if (reviewsRes.status === 'fulfilled') {
+                  setDetailReviews(reviewsRes.value);
+                } else {
+                  setDetailReviewsError('Could not load reviews right now.');
+                }
+                setDetailLoading(false);
+                setDetailReviewsLoading(false);
+              })()
+            : Promise.resolve();
 
         setLoadProgress(0.5);
 
@@ -1268,12 +1434,12 @@ export function AppStateProvider({ children }) {
           setLocationStatus('READY');
           locationStore.setActiveLocation(cachedLoc, 'READY');
           await Promise.allSettled([
-            authTask,
+            authAndPrivateDataTask,
+            initialDetailTask,
             refreshSupportedCities(),
             refreshHomeFeed(cachedLoc, 'All'),
             refreshPopularAreas(cachedLoc),
             refreshMesses(cachedLoc, null, 'All'),
-            refreshAuthenticatedData(),
           ]);
 
           // Silent background GPS refresh when cached mode === 'GPS' (only update if moved > 2 km)
@@ -1320,9 +1486,9 @@ export function AppStateProvider({ children }) {
           })();
 
           await Promise.allSettled([
-            authTask,
+            authAndPrivateDataTask,
+            initialDetailTask,
             refreshSupportedCities(),
-            refreshAuthenticatedData(),
             gpsTask,
           ]);
         }
@@ -1331,7 +1497,6 @@ export function AppStateProvider({ children }) {
       } finally {
         if (!cancelled) {
           setIsAuthLoading(false);
-          setAuthHydrated(true);
           setLoadProgress(1);
           setIsInitialLoading(false);
         }
@@ -1352,18 +1517,39 @@ export function AppStateProvider({ children }) {
     refreshSupportedCities,
   ]);
 
-  // Refetch HomeFeed, PopularAreas & Messes when activeLocation or homeCategory changes
+  // Refetch HomeFeed, PopularAreas & Messes when activeLocation changes (without re-fetching on category toggle)
   useEffect(() => {
     if (isInitialLoading) return;
-    refreshHomeFeed(activeLocation, homeCategory);
+    refreshHomeFeed(activeLocation, homeCategoryRef.current);
     refreshPopularAreas(activeLocation);
     refreshMesses(activeLocation, messSearchQueryRef.current, messDietFilterRef.current);
-  }, [activeLocation, homeCategory]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeLocation]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Browser popstate listener
+  // Refetch HomeFeed only when category tab changes
+  useEffect(() => {
+    if (isInitialLoading) return;
+    refreshHomeFeed(activeLocationRef.current, homeCategory);
+  }, [homeCategory]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Browser popstate listener (restores deep-link params & closes stale modals)
   useEffect(() => {
     const onPopState = () => {
-      setActiveScreen(resolveScreenFromPath(window.location.pathname));
+      const nextRoute = parseRouteFromLocation(window.location.pathname, window.location.search);
+      setHoverPeek(null);
+      setRatingModal(null);
+      setReportModal(null);
+      setActiveModal(null);
+      setEditTarget(null);
+      setDeleteTarget(null);
+      setVisitFollowupModal(null);
+      setMessDetailModal(null);
+      setActiveScreen(nextRoute.screen);
+      if (nextRoute.screen === 'detail' && nextRoute.detailId && nextRoute.detailId !== detailIdRef.current) {
+        setDetailId(nextRoute.detailId);
+      }
+      if ((nextRoute.screen === 'chat' || nextRoute.screen === 'messages') && nextRoute.chatId) {
+        setActiveChatId(nextRoute.chatId);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -1375,16 +1561,20 @@ export function AppStateProvider({ children }) {
 
   const runRoomSearch = useCallback(
     async ({
-      query = searchQuery,
+      query = searchQueryRef.current,
       coords = searchCoordsRef.current,
       scope = searchScopeRef.current,
       district = searchDistrictRef.current,
-      cat = resultsCategory,
-      activeFilters = filters,
-      sort = sortBy,
+      cat = resultsCategoryRef.current,
+      activeFilters = filtersRef.current,
+      sort = sortByRef.current,
       offset = 0,
     } = {}) => {
       const reqId = ++searchReqIdRef.current;
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
       const isLoadMore = offset > 0;
       if (isLoadMore) {
         setSearchLoadingMore(true);
@@ -1441,50 +1631,36 @@ export function AppStateProvider({ children }) {
           searchLng: resolvedLng,
           radiusKm: resolvedRadius,
           category: mapCategoryToApi(cat),
-          maxMonthlyRent: activeFilters.maxBudget < 16000 ? activeFilters.maxBudget : null,
-          maxSecurityDeposit: activeFilters.maxDeposit < 50000 ? activeFilters.maxDeposit : null,
-          maxBrokerage: activeFilters.zeroBrokerage ? 0 : null,
-          roomTypes:
-            activeFilters.roomTypes && activeFilters.roomTypes.length > 0
-              ? activeFilters.roomTypes.map(mapRoomTypeToApi)
-              : null,
-          preferredFor:
-            activeFilters.preferredFor && activeFilters.preferredFor !== 'Any'
-              ? mapPreferredForToApi(activeFilters.preferredFor)
-              : activeFilters.gender && activeFilters.gender !== 'Any'
-                ? mapPreferredForToApi(activeFilters.gender)
-                : null,
-          furnishing:
-            activeFilters.furnishing && activeFilters.furnishing.length === 1
-              ? mapFurnishingToApi(activeFilters.furnishing[0])
-              : null,
-          maxDistanceKm: hasExplicitDistanceFilter ? Number(activeFilters.maxDistance) : null,
-          amenities:
-            activeFilters.amenities && activeFilters.amenities.length > 0
-              ? activeFilters.amenities
-              : null,
-          verifiedOnly: activeFilters.verifiedOnly ? true : null,
-          availableOnly: true,
+          ...buildRoomFilterInput(activeFilters),
           sortBy: mapSortToApi(sort),
           limit: 20,
           offset,
         };
 
-        const res = await api.searchRooms(input);
-        if (reqId !== searchReqIdRef.current) return;
+        const res = await api.searchRooms(input, controller.signal);
+        if (reqId !== searchReqIdRef.current || controller.signal.aborted) return;
         const mapped = res.items.map((r) => mapRoomToUi(r, 'card'));
         setSearchTotalCount(res.totalCount);
         setSearchHasMore(res.hasMore);
         if (offset === 0) {
           setSearchResults(mapped);
         } else {
-          setSearchResults((prev) => [...prev, ...mapped]);
+          setSearchResults((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            return [...prev, ...mapped.filter((m) => !seen.has(m.id))];
+          });
         }
         setSearchHasLoaded(true);
         if (getAccessToken() && resolvedQuery) {
-          api.fetchRecentSearches().then(setRecentSearches).catch(() => {});
+          api
+            .fetchRecentSearches()
+            .then((recent) => {
+              if (getAccessToken()) setRecentSearches(recent);
+            })
+            .catch(() => {});
         }
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         if (reqId !== searchReqIdRef.current) return;
         const msg = err instanceof Error ? err.message : 'Could not load rooms';
         setSearchError(msg);
@@ -1497,7 +1673,7 @@ export function AppStateProvider({ children }) {
         }
       }
     },
-    [filters, resultsCategory, searchQuery, showToast, sortBy]
+    [showToast]
   );
 
   const executeSearch = useCallback(
@@ -1512,7 +1688,7 @@ export function AppStateProvider({ children }) {
             maxBudget: presets.maxBudget || 16000,
             verifiedOnly: Boolean(presets.verifiedOnly),
           }
-        : filters;
+        : filtersRef.current;
       if (presets) setFilters(nextFilters);
 
       if (clean) {
@@ -1521,7 +1697,7 @@ export function AppStateProvider({ children }) {
         setSearchCoords(null);
         setSearchScope('FREE_TEXT');
         setSearchDistrict(null);
-        navigateTo('results');
+        navigateTo('results', { query: clean });
         runRoomSearch({
           query: clean,
           coords: null,
@@ -1529,7 +1705,7 @@ export function AppStateProvider({ children }) {
           district: null,
           cat: nextCat,
           activeFilters: nextFilters,
-          sort: sortBy,
+          sort: sortByRef.current,
           offset: 0,
         });
         return;
@@ -1551,7 +1727,7 @@ export function AppStateProvider({ children }) {
           district: dist,
           cat: nextCat,
           activeFilters: nextFilters,
-          sort: sortBy,
+          sort: sortByRef.current,
           offset: 0,
         });
         return;
@@ -1576,11 +1752,11 @@ export function AppStateProvider({ children }) {
         district: dist,
         cat: nextCat,
         activeFilters: nextFilters,
-        sort: sortBy,
+        sort: sortByRef.current,
         offset: 0,
       });
     },
-    [filters, navigateTo, runRoomSearch, sortBy]
+    [navigateTo, runRoomSearch]
   );
 
   const executePlaceSearch = useCallback(
@@ -1611,7 +1787,7 @@ export function AppStateProvider({ children }) {
             maxBudget: presets.maxBudget || 16000,
             verifiedOnly: Boolean(presets.verifiedOnly),
           }
-        : filters;
+        : filtersRef.current;
       if (presets) setFilters(nextFilters);
       navigateTo('results');
       runRoomSearch({
@@ -1621,11 +1797,11 @@ export function AppStateProvider({ children }) {
         district: resolvedDistrict,
         cat: nextCat,
         activeFilters: nextFilters,
-        sort: sortBy,
+        sort: sortByRef.current,
         offset: 0,
       });
     },
-    [filters, navigateTo, runRoomSearch, selectPlaceSuggestion, sortBy]
+    [navigateTo, runRoomSearch, selectPlaceSuggestion]
   );
 
   const expandSearchToDistrict = useCallback(
@@ -1648,13 +1824,13 @@ export function AppStateProvider({ children }) {
         coords,
         scope: 'DISTRICT',
         district: dist,
-        cat: resultsCategory,
-        activeFilters: filters,
-        sort: sortBy,
+        cat: resultsCategoryRef.current,
+        activeFilters: filtersRef.current,
+        sort: sortByRef.current,
         offset: 0,
       });
     },
-    [filters, resultsCategory, runRoomSearch, sortBy]
+    [runRoomSearch]
   );
 
   const openDetail = useCallback(
@@ -1674,7 +1850,7 @@ export function AppStateProvider({ children }) {
       setDetailError(null);
       setDetailReviewsLoading(true);
       setDetailReviewsError(null);
-      navigateTo('detail');
+      navigateTo('detail', { detailId: id });
       try {
         const [detailRes, reviewsRes] = await Promise.allSettled([
           api.fetchRoomDetail(id),
@@ -1721,33 +1897,21 @@ export function AppStateProvider({ children }) {
     ) => {
       if (!bounds) return;
       const reqId = ++mapReqIdRef.current;
+      mapAbortRef.current?.abort();
+      const controller = new AbortController();
+      mapAbortRef.current = controller;
+
       setMapViewportBounds(bounds);
       setMapLoading(true);
       setMapError(null);
       try {
         const wantRooms = layerMode === 'ROOMS' || layerMode === 'BOTH';
         const wantMesses = layerMode === 'MESSES' || layerMode === 'BOTH';
-        const roomFilterInput = {
-          maxMonthlyRent: filters.maxBudget < 16000 ? filters.maxBudget : null,
-          roomTypes:
-            filters.roomTypes && filters.roomTypes.length > 0
-              ? filters.roomTypes.map(mapRoomTypeToApi)
-              : null,
-          preferredFor:
-            filters.preferredFor && filters.preferredFor !== 'Any'
-              ? mapPreferredForToApi(filters.preferredFor)
-              : null,
-          furnishing:
-            filters.furnishing && filters.furnishing.length === 1
-              ? mapFurnishingToApi(filters.furnishing[0])
-              : null,
-          amenities:
-            filters.amenities && filters.amenities.length > 0 ? filters.amenities : null,
-          verifiedOnly: filters.verifiedOnly ? true : null,
-          availableOnly: true,
-        };
+        const roomFilterInput = buildRoomFilterInput(filtersRef.current);
         const hasAnyFilter =
           roomFilterInput.maxMonthlyRent != null ||
+          roomFilterInput.maxSecurityDeposit != null ||
+          roomFilterInput.maxBrokerage != null ||
           roomFilterInput.roomTypes != null ||
           roomFilterInput.preferredFor != null ||
           roomFilterInput.furnishing != null ||
@@ -1761,12 +1925,15 @@ export function AppStateProvider({ children }) {
                 district: activeLocationRef.current?.district || null,
                 bounds,
                 filters: hasAnyFilter ? roomFilterInput : null,
+                signal: controller.signal,
               })
             : Promise.resolve([]),
-          wantMesses ? api.fetchMapMesses(bounds, dietType || 'ALL') : Promise.resolve([]),
+          wantMesses
+            ? api.fetchMapMesses(bounds, dietType || 'ALL', controller.signal)
+            : Promise.resolve([]),
         ]);
 
-        if (reqId !== mapReqIdRef.current) return;
+        if (reqId !== mapReqIdRef.current || controller.signal.aborted) return;
 
         const nextRooms =
           roomsRes.status === 'fulfilled' ? roomsRes.value.map(mapMapPinToUi) : [];
@@ -1774,7 +1941,11 @@ export function AppStateProvider({ children }) {
           messesRes.status === 'fulfilled' ? messesRes.value.map(mapMapMessPinToUi) : [];
 
         if (roomsRes.status === 'rejected' && messesRes.status === 'rejected') {
-          setMapError('Could not load map listings for this area.');
+          const allAborted =
+            roomsRes.reason?.name === 'AbortError' && messesRes.reason?.name === 'AbortError';
+          if (!allAborted) {
+            setMapError('Could not load map listings for this area.');
+          }
         }
 
         if (wantRooms) setMapPins(nextRooms);
@@ -1785,6 +1956,7 @@ export function AppStateProvider({ children }) {
 
         setMapHasLoaded(true);
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         if (reqId !== mapReqIdRef.current) return;
         setMapError(err instanceof Error ? err.message : 'Could not load map listings.');
         setMapHasLoaded(true);
@@ -1794,35 +1966,7 @@ export function AppStateProvider({ children }) {
         }
       }
     },
-    [filters]
-  );
-
-  const refreshMapPins = useCallback(
-    async (radiusKm = mapRadius) => {
-      if (mapViewportBoundsRef.current) {
-        return refreshViewportMap(mapViewportBoundsRef.current, mapLayerModeRef.current);
-      }
-      if (!cityRef.current) return;
-      const reqId = ++mapReqIdRef.current;
-      setMapLoading(true);
-      setMapError(null);
-      try {
-        const pins = await api.fetchMapRooms(cityRef.current, radiusKm, null);
-        if (reqId !== mapReqIdRef.current) return;
-        const mapped = pins.map(mapMapPinToUi);
-        setMapPins(mapped);
-        setMapHasLoaded(true);
-      } catch (err) {
-        if (reqId !== mapReqIdRef.current) return;
-        setMapError(err instanceof Error ? err.message : 'Could not load nearby map listings.');
-        setMapHasLoaded(true);
-      } finally {
-        if (reqId === mapReqIdRef.current) {
-          setMapLoading(false);
-        }
-      }
-    },
-    [mapRadius, refreshViewportMap]
+    []
   );
 
   const toggleSave = useCallback(
@@ -1830,7 +1974,7 @@ export function AppStateProvider({ children }) {
       if (!id || id === 'preview-card') return;
       if (!requireAuth('save rooms to your Wishlist')) return;
 
-      const wasSaved = savedIds.has(id);
+      const wasSaved = savedIdsRef.current.has(id);
       setSavedIds((prev) => {
         const next = new Set(prev);
         if (wasSaved) next.delete(id);
@@ -1840,6 +1984,7 @@ export function AppStateProvider({ children }) {
 
       try {
         const res = await api.toggleWishlist(id);
+        if (!getAccessToken()) return;
         setSavedIds((prev) => {
           const next = new Set(prev);
           if (res.isSaved) next.add(id);
@@ -1847,7 +1992,14 @@ export function AppStateProvider({ children }) {
           return next;
         });
         showToast(res.isSaved ? 'Saved to Wishlist' : 'Removed from Wishlist');
-        api.fetchMyWishlist().then((w) => setWishlistItems(w.map((r) => mapRoomToUi(r, 'card')))).catch(() => {});
+        api
+          .fetchMyWishlist()
+          .then((w) => {
+            if (getAccessToken()) {
+              setWishlistItems(w.map((r) => mapRoomToUi(r, 'card')));
+            }
+          })
+          .catch(() => {});
       } catch (err) {
         setSavedIds((prev) => {
           const next = new Set(prev);
@@ -1858,7 +2010,7 @@ export function AppStateProvider({ children }) {
         showToast(err instanceof Error ? err.message : 'Could not update wishlist');
       }
     },
-    [requireAuth, savedIds, showToast]
+    [requireAuth, showToast]
   );
 
   // ============================================================================
@@ -1871,9 +2023,11 @@ export function AppStateProvider({ children }) {
       if (!requireAuth('write a review')) return;
       if (targetType === 'ROOM') {
         const target =
-          (detailData && detailData.id === id ? detailData : null) ||
-          listings.find((x) => x.id === id) ||
-          myListings.find((x) => x.id === id);
+          (detailDataRef.current && detailDataRef.current.id === id ? detailDataRef.current : null) ||
+          listingsRef.current.find((x) => x.id === id) ||
+          searchResultsRef.current.find((x) => x.id === id) ||
+          wishlistItemsRef.current.find((x) => x.id === id) ||
+          myListingsRef.current.find((x) => x.id === id);
         if (Boolean(userRef.current?.id && target?.owner?.id && userRef.current.id === target.owner.id)) {
           showToast('You cannot review your own listing');
           return;
@@ -1881,16 +2035,17 @@ export function AppStateProvider({ children }) {
       }
       setRatingModal({ listingId: id, targetType, stars: 0, tags: [], note: '' });
     },
-    [detailData, listings, myListings, requireAuth, showToast]
+    [requireAuth, showToast]
   );
 
   const submitRating = useCallback(async () => {
-    if (!ratingModal) return;
-    if (!ratingModal.stars) {
+    const current = ratingModalRef.current;
+    if (!current) return;
+    if (!current.stars) {
       showToast('Tap a star to submit your rating');
       return;
     }
-    const { listingId, targetType = 'ROOM', stars, tags, note } = ratingModal;
+    const { listingId, targetType = 'ROOM', stars, tags, note } = current;
     setRatingModal(null);
 
     try {
@@ -1913,12 +2068,12 @@ export function AppStateProvider({ children }) {
           if (reviewsRes.status === 'fulfilled') {
             setDetailReviews(reviewsRes.value);
           }
-          refreshHomeFeed(activeLocationRef.current || cityRef.current, homeCategory);
+          refreshHomeFeed(activeLocationRef.current || cityRef.current, homeCategoryRef.current);
         } else {
           refreshMesses(
             activeLocationRef.current || cityRef.current,
             messSearchQueryRef.current,
-            messDietFilter
+            messDietFilterRef.current
           );
         }
       }, 450);
@@ -1926,7 +2081,7 @@ export function AppStateProvider({ children }) {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not submit review');
     }
-  }, [homeCategory, messDietFilter, ratingModal, refreshHomeFeed, refreshMesses, runWithLoader, showToast]);
+  }, [refreshHomeFeed, refreshMesses, runWithLoader, showToast]);
 
   const openReport = useCallback(
     (targetType, targetId, targetTitle = '') => {
@@ -1943,8 +2098,9 @@ export function AppStateProvider({ children }) {
   );
 
   const submitReport = useCallback(async () => {
-    if (!reportModal) return;
-    const { targetType, targetId, reason, details } = reportModal;
+    const current = reportModalRef.current;
+    if (!current) return;
+    const { targetType, targetId, reason, details } = current;
     try {
       await runWithLoader(async () => {
         await api.reportContent({
@@ -1959,7 +2115,7 @@ export function AppStateProvider({ children }) {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not submit report');
     }
-  }, [reportModal, runWithLoader, showToast]);
+  }, [runWithLoader, showToast]);
 
   // ============================================================================
   // Phase 5 — Visits, 12h Check-In & STOMP Chat
@@ -2005,17 +2161,19 @@ export function AppStateProvider({ children }) {
   );
 
   const openChat = useCallback(
-    async (cid) => {
-      if (!requireAuth('open your Inbox')) return;
+    async (cid, opts = {}) => {
+      if (!cid || !requireAuth('open your Inbox')) return;
       const reqId = ++chatReqIdRef.current;
       setActiveChatId(cid);
       setChatMessagesLoadingId(cid);
       setChatMessagesError(null);
       setConversations((prev) => prev.map((c) => (c.id === cid ? { ...c, unread: 0 } : c)));
-      navigateTo('chat');
+      if (!opts.stayOnMessages) {
+        navigateTo('chat', { chatId: cid });
+      }
       try {
         const msgs = await api.fetchConversationMessages(cid, 50);
-        if (reqId !== chatReqIdRef.current) return;
+        if (reqId !== chatReqIdRef.current || !getAccessToken()) return;
         const mapped = msgs.map((m) => mapMessageToUi(m, userRef.current?.id));
         setConversations((prev) =>
           prev.map((c) => (c.id === cid ? { ...c, unread: 0, messages: mapped } : c))
@@ -2043,12 +2201,14 @@ export function AppStateProvider({ children }) {
       }
       try {
         const conv = await runWithLoader(() => api.startConversation(listingId), 350);
+        if (!getAccessToken()) return;
         const msgs = await api.fetchConversationMessages(conv.id, 50);
+        if (!getAccessToken()) return;
         const mappedMsgs = msgs.map((m) => mapMessageToUi(m, userRef.current?.id));
         const uiConv = mapConversationToUi(conv, mappedMsgs);
         setConversations((prev) => [uiConv, ...prev.filter((c) => c.id !== uiConv.id)]);
         setActiveChatId(uiConv.id);
-        navigateTo('chat');
+        navigateTo('chat', { chatId: uiConv.id });
         stompManager.sendChatRead({ conversationId: uiConv.id, upToMessageId: null });
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Could not start conversation');
@@ -2210,7 +2370,12 @@ export function AppStateProvider({ children }) {
 
   const publishRoomListing = useCallback(async () => {
     if (!requireAuth('post a room')) return;
-    const w = listWizard;
+    if (!userRef.current?.phone) {
+      showToast('Please add your 10-digit mobile number to your profile before posting a room.');
+      setActiveModal('edit-profile');
+      return;
+    }
+    const w = listWizardRef.current;
     const resolvedCity = (w.city || cityRef.current || '').trim();
     const resolvedLocality = (w.locality || '').trim();
     const resolvedDistrict =
@@ -2316,17 +2481,22 @@ export function AppStateProvider({ children }) {
 
       setListWizard((prev) => ({ ...prev, publishedListingId: created.id }));
       await Promise.allSettled([
-        refreshHomeFeed(activeLocationRef.current || resolvedCity, homeCategory),
+        refreshHomeFeed(activeLocationRef.current || resolvedCity, homeCategoryRef.current),
         refreshAuthenticatedData(),
       ]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not publish room');
     }
-  }, [homeCategory, listWizard, refreshAuthenticatedData, refreshHomeFeed, requireAuth, runWithLoader, showToast]);
+  }, [refreshAuthenticatedData, refreshHomeFeed, requireAuth, runWithLoader, showToast]);
 
   const publishMessListing = useCallback(async () => {
     if (!requireAuth('post a mess')) return;
-    const mw = messWizard;
+    if (!userRef.current?.phone) {
+      showToast('Please add your 10-digit mobile number to your profile before posting a mess.');
+      setActiveModal('edit-profile');
+      return;
+    }
+    const mw = messWizardRef.current;
     if (!mw.ownerConfirmed) {
       showToast('Please confirm you are the Mess Owner');
       return;
@@ -2347,6 +2517,20 @@ export function AppStateProvider({ children }) {
       showToast('Please select City and Locality using the map pin picker.');
       return;
     }
+    if (!String(mw.timings || '').trim()) {
+      showToast('Please enter mess service timings.');
+      return;
+    }
+    const dailyRateNum = Number(mw.dailyRate);
+    const tiffinRateNum = Number(mw.tiffinRate);
+    if (!Number.isFinite(dailyRateNum) || dailyRateNum < 40 || dailyRateNum > 400) {
+      showToast('Daily rate must be between ₹40 and ₹400.');
+      return;
+    }
+    if (!Number.isFinite(tiffinRateNum) || tiffinRateNum < 1200 || tiffinRateNum > 8000) {
+      showToast('Monthly tiffin rate must be between ₹1,200 and ₹8,000.');
+      return;
+    }
     if (mw.photos.length === 0) {
       showToast('Add at least 1 meal photo to post');
       return;
@@ -2360,10 +2544,10 @@ export function AppStateProvider({ children }) {
           locality: resolvedLocality,
           dietType: mapDietToApi(mw.diet),
           timings: mw.timings.trim(),
-          dailyRate: Number(mw.dailyRate) || 85,
-          monthlyTiffinRate: Number(mw.tiffinRate) || 2600,
+          dailyRate: Math.round(dailyRateNum),
+          monthlyTiffinRate: Math.round(tiffinRateNum),
           mealPlans: mw.mealPlans?.trim() || null,
-          menuHighlight: mw.menuHighlight.trim() || 'Fresh daily thali & monthly tiffin available',
+          menuHighlight: mw.menuHighlight?.trim() || null,
           subscriptionDetails: mw.subscriptionDetails?.trim() || null,
           contactPhone: mw.contactPhone?.trim() || null,
           approxLat: latNum,
@@ -2383,18 +2567,22 @@ export function AppStateProvider({ children }) {
         refreshMesses(
           activeLocationRef.current || resolvedCity,
           messSearchQueryRef.current,
-          messDietFilter
+          messDietFilterRef.current
         ),
         refreshAuthenticatedData(),
       ]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not publish mess');
     }
-  }, [messDietFilter, messWizard, refreshAuthenticatedData, refreshMesses, requireAuth, runWithLoader, showToast]);
+  }, [refreshAuthenticatedData, refreshMesses, requireAuth, runWithLoader, showToast]);
 
   // ============================================================================
   // Phase 1 — Auth Session Completion & Logout
   // ============================================================================
+
+  const clearAuthDraft = useCallback(() => {
+    setAuthDraft(createFreshAuthDraft());
+  }, []);
 
   const completeAuth = useCallback(
     async (authPayload, message, opts = {}) => {
@@ -2402,21 +2590,25 @@ export function AppStateProvider({ children }) {
       const uiUser = mapUserToUi(rawUser);
       persistAuthSession(accessToken, refreshToken, rawUser, true);
       setUser(uiUser);
+      setAuthDraft(createFreshAuthDraft());
       setIsAuthLoading(false);
-      setAuthHydrated(true);
       stompManager.connect();
       await refreshAuthenticatedData();
       if (!opts.stayOnAuth) {
-        setHistory((prev) => {
-          const copy = [...prev];
-          const prevScreen = copy.pop();
-          const target = prevScreen && prevScreen !== 'auth' ? prevScreen : 'home';
-          setActiveScreen(target);
-          if (typeof window !== 'undefined' && SCREEN_TO_PATH[target]) {
-            window.history.replaceState({}, '', SCREEN_TO_PATH[target]);
+        const prevScreen = historyRef.current.pop();
+        const target = prevScreen && prevScreen !== 'auth' ? prevScreen : 'home';
+        setActiveScreen(target);
+        if (typeof window !== 'undefined') {
+          const nextUrl =
+            target === 'detail' && detailIdRef.current
+              ? buildUrlForScreen('detail', { detailId: detailIdRef.current })
+              : target === 'chat' && activeChatIdRef.current
+                ? buildUrlForScreen('chat', { chatId: activeChatIdRef.current })
+                : SCREEN_TO_PATH[target] || '/rooms';
+          if (nextUrl) {
+            window.history.replaceState({}, '', nextUrl);
           }
-          return copy;
-        });
+        }
       }
       showToast(message || `Welcome to RoomMitra, ${uiUser.name}!`);
     },
@@ -2436,200 +2628,360 @@ export function AppStateProvider({ children }) {
     navigateTo('home', { replace: true });
   }, [handleLocalSessionClear, navigateTo, runWithLoader, showToast]);
 
-  const unreadInboxCount = conversations.reduce((sum, c) => sum + (c.unread || 0), 0);
-  const unreadNotifCount = notifications.filter((n) => n.unread).length;
+  const unreadInboxCount = useMemo(
+    () => conversations.reduce((sum, c) => sum + (c.unread || 0), 0),
+    [conversations]
+  );
+  const unreadNotifCount = useMemo(
+    () => notifications.filter((n) => n.unread).length,
+    [notifications]
+  );
 
-  const value = {
-    activeScreen,
-    activeLocation,
-    locationStatus,
-    locationLabel,
-    selectPlaceSuggestion,
-    detectCurrentLocation,
-    city,
-    setCity,
-    supportedCities,
-    popularAreas,
-    homeCategory,
-    setHomeCategory,
-    homeFeedData,
-    listings,
-    searchResults,
-    searchTotalCount,
-    searchHasMore,
-    wishlistItems,
-    savedIds,
-    myListings,
-    myListingIds,
-    myMessListings,
-    messes,
-    messDietFilter,
-    setMessDietFilter,
-    messSearchDraft,
-    setMessSearchDraft,
-    messSearchQuery,
-    setMessSearchQuery,
-    messDetailModal,
-    setMessDetailModal,
-    messWizard,
-    setMessWizard,
-    searchQuery,
-    searchDraft,
-    setSearchDraft,
-    searchScope,
-    searchDistrict,
-    expandSearchToDistrict,
-    recentSearches,
-    setRecentSearches,
-    resultsCategory,
-    setResultsCategory,
-    sortBy,
-    setSortBy,
-    filters,
-    setFilters,
-    draftFilters,
-    setDraftFilters,
-    detailId,
-    detailData,
-    detailMovingInCost,
-    detailReviews,
-    detailSlide,
-    setDetailSlide,
-    mapRadius,
-    setMapRadius,
-    mapLayerMode,
-    setMapLayerMode,
-    mapDietType,
-    setMapDietType,
-    mapPins,
-    mapMessPins,
-    mapViewportBounds,
-    setMapViewportBounds,
-    mapCameraKey,
-    mapSelectedId,
-    setMapSelectedId,
-    mapSelectedKind,
-    setMapSelectedKind,
-    hoverPeek,
-    setHoverPeek,
-    ratingModal,
-    setRatingModal,
-    reportModal,
-    setReportModal,
-    activeModal,
-    setActiveModal,
-    editTarget,
-    setEditTarget,
-    deleteTarget,
-    setDeleteTarget,
-    visitFollowupModal,
-    setVisitFollowupModal,
-    visitDate,
-    setVisitDate,
-    visitTime,
-    setVisitTime,
-    listWizard,
-    setListWizard,
-    inboxTab,
-    setInboxTab,
-    notifTab,
-    setNotifTab,
-    profileTab,
-    setProfileTab,
-    activeChatId,
-    setActiveChatId,
-    stompConnected,
-    scheduledVisits,
-    conversations,
-    notifications,
-    setNotifications,
-    notifPreferences,
-    setNotifPreferences,
-    unreadInboxCount,
-    unreadNotifCount,
-    toastMsg,
-    toastVisible,
-    pushPayload,
-    isInitialLoading,
-    loadProgress,
-    isActionLoading,
-    actionProgress,
-    runWithLoader,
-    isAuthLoading,
-    authHydrated,
-    homeLoading,
-    homeHasLoaded,
-    homeError,
-    areasLoading,
-    areasHasLoaded,
-    areasError,
-    citiesLoading,
-    citiesHasLoaded,
-    citiesError,
-    messLoading,
-    messHasLoaded,
-    messError,
-    searchLoading,
-    searchLoadingMore,
-    searchHasLoaded,
-    searchError,
-    detailLoading,
-    detailError,
-    detailReviewsLoading,
-    detailReviewsError,
-    mapLoading,
-    mapHasLoaded,
-    mapError,
-    authDataLoading,
-    authDataHasLoaded,
-    wishlistError,
-    myListingsError,
-    visitsError,
-    inboxError,
-    notificationsError,
-    chatMessagesLoadingId,
-    chatMessagesError,
-    user,
-    authMode,
-    setAuthMode,
-    openAuth,
-    requireAuth,
-    completeAuth,
-    updateLocalUser,
-    logoutUser,
-    handleLocalSessionClear,
-    showToast,
-    dismissPush,
-    navigateTo,
-    navigateBack,
-    refreshHomeFeed,
-    refreshSupportedCities,
-    refreshPopularAreas,
-    refreshMesses,
-    refreshMapPins,
-    refreshViewportMap,
-    refreshAuthenticatedData,
-    runRoomSearch,
-    executeSearch,
-    executePlaceSearch,
-    openDetail,
-    toggleSave,
-    openRating,
-    submitRating,
-    openReport,
-    submitReport,
-    openVisitModal,
-    confirmBookVisit,
-    openChat,
-    openChatForListing,
-    sendChatMessage,
-    retryChatMessage,
-    respondToVisit,
-    cancelVisitAction,
-    submitVisitOutcome,
-    publishRoomListing,
-    publishMessListing,
-  };
+  const value = useMemo(
+    () => ({
+      activeScreen,
+      activeLocation,
+      locationStatus,
+      locationLabel,
+      selectPlaceSuggestion,
+      detectCurrentLocation,
+      city,
+      setCity,
+      supportedCities,
+      popularAreas,
+      homeCategory,
+      setHomeCategory,
+      homeFeedData,
+      listings,
+      searchResults,
+      searchTotalCount,
+      searchHasMore,
+      wishlistItems,
+      savedIds,
+      myListings,
+      myListingIds,
+      myMessListings,
+      messes,
+      messDietFilter,
+      setMessDietFilter,
+      messSearchDraft,
+      setMessSearchDraft,
+      messSearchQuery,
+      setMessSearchQuery,
+      messDetailModal,
+      setMessDetailModal,
+      messWizard,
+      setMessWizard,
+      searchQuery,
+      searchDraft,
+      setSearchDraft,
+      searchScope,
+      searchDistrict,
+      expandSearchToDistrict,
+      recentSearches,
+      setRecentSearches,
+      resultsCategory,
+      setResultsCategory,
+      sortBy,
+      setSortBy,
+      filters,
+      setFilters,
+      draftFilters,
+      setDraftFilters,
+      detailId,
+      detailData,
+      detailMovingInCost,
+      detailReviews,
+      detailSlide,
+      setDetailSlide,
+      mapLayerMode,
+      setMapLayerMode,
+      mapDietType,
+      setMapDietType,
+      mapPins,
+      mapMessPins,
+      mapViewportBounds,
+      mapCameraKey,
+      mapSelectedId,
+      setMapSelectedId,
+      mapSelectedKind,
+      setMapSelectedKind,
+      hoverPeek,
+      setHoverPeek,
+      ratingModal,
+      setRatingModal,
+      reportModal,
+      setReportModal,
+      activeModal,
+      setActiveModal,
+      editTarget,
+      setEditTarget,
+      deleteTarget,
+      setDeleteTarget,
+      visitFollowupModal,
+      setVisitFollowupModal,
+      visitDate,
+      setVisitDate,
+      visitTime,
+      setVisitTime,
+      listWizard,
+      setListWizard,
+      inboxTab,
+      setInboxTab,
+      notifTab,
+      setNotifTab,
+      profileTab,
+      setProfileTab,
+      activeChatId,
+      setActiveChatId,
+      stompConnected,
+      scheduledVisits,
+      conversations,
+      notifications,
+      setNotifications,
+      notifPreferences,
+      setNotifPreferences,
+      unreadInboxCount,
+      unreadNotifCount,
+      toastMsg,
+      toastVisible,
+      pushPayload,
+      isInitialLoading,
+      loadProgress,
+      isActionLoading,
+      actionProgress,
+      runWithLoader,
+      isAuthLoading,
+      homeLoading,
+      homeHasLoaded,
+      homeError,
+      areasLoading,
+      areasHasLoaded,
+      areasError,
+      citiesLoading,
+      citiesHasLoaded,
+      citiesError,
+      messLoading,
+      messHasLoaded,
+      messError,
+      searchLoading,
+      searchLoadingMore,
+      searchHasLoaded,
+      searchError,
+      detailLoading,
+      detailError,
+      detailReviewsLoading,
+      detailReviewsError,
+      mapLoading,
+      mapHasLoaded,
+      mapError,
+      authDataLoading,
+      authDataHasLoaded,
+      wishlistError,
+      myListingsError,
+      visitsError,
+      inboxError,
+      notificationsError,
+      chatMessagesLoadingId,
+      chatMessagesError,
+      user,
+      authMode,
+      setAuthMode,
+      authDraft,
+      setAuthDraft,
+      clearAuthDraft,
+      openAuth,
+      requireAuth,
+      completeAuth,
+      updateLocalUser,
+      logoutUser,
+      handleLocalSessionClear,
+      showToast,
+      dismissPush,
+      navigateTo,
+      navigateBack,
+      refreshHomeFeed,
+      refreshSupportedCities,
+      refreshPopularAreas,
+      refreshMesses,
+      refreshViewportMap,
+      refreshAuthenticatedData,
+      runRoomSearch,
+      executeSearch,
+      executePlaceSearch,
+      openDetail,
+      toggleSave,
+      openRating,
+      submitRating,
+      openReport,
+      submitReport,
+      openVisitModal,
+      confirmBookVisit,
+      openChat,
+      openChatForListing,
+      sendChatMessage,
+      retryChatMessage,
+      respondToVisit,
+      cancelVisitAction,
+      submitVisitOutcome,
+      publishRoomListing,
+      publishMessListing,
+    }),
+    [
+      activeChatId,
+      activeLocation,
+      activeModal,
+      activeScreen,
+      actionProgress,
+      areasError,
+      areasHasLoaded,
+      areasLoading,
+      authDataHasLoaded,
+      authDataLoading,
+      authDraft,
+      authMode,
+      cancelVisitAction,
+      chatMessagesError,
+      chatMessagesLoadingId,
+      citiesError,
+      citiesHasLoaded,
+      citiesLoading,
+      city,
+      clearAuthDraft,
+      completeAuth,
+      confirmBookVisit,
+      conversations,
+      deleteTarget,
+      detailData,
+      detailError,
+      detailId,
+      detailLoading,
+      detailMovingInCost,
+      detailReviews,
+      detailReviewsError,
+      detailReviewsLoading,
+      detailSlide,
+      detectCurrentLocation,
+      dismissPush,
+      draftFilters,
+      editTarget,
+      executePlaceSearch,
+      executeSearch,
+      expandSearchToDistrict,
+      filters,
+      handleLocalSessionClear,
+      homeCategory,
+      homeError,
+      homeFeedData,
+      homeHasLoaded,
+      homeLoading,
+      hoverPeek,
+      inboxError,
+      inboxTab,
+      isActionLoading,
+      isAuthLoading,
+      isInitialLoading,
+      listWizard,
+      listings,
+      loadProgress,
+      locationLabel,
+      locationStatus,
+      logoutUser,
+      mapCameraKey,
+      mapDietType,
+      mapError,
+      mapHasLoaded,
+      mapLayerMode,
+      mapLoading,
+      mapMessPins,
+      mapPins,
+      mapSelectedId,
+      mapSelectedKind,
+      mapViewportBounds,
+      messDetailModal,
+      messDietFilter,
+      messError,
+      messHasLoaded,
+      messLoading,
+      messSearchDraft,
+      messSearchQuery,
+      messWizard,
+      messes,
+      myListingIds,
+      myListings,
+      myListingsError,
+      myMessListings,
+      navigateBack,
+      navigateTo,
+      notifPreferences,
+      notifTab,
+      notifications,
+      notificationsError,
+      openAuth,
+      openChat,
+      openChatForListing,
+      openDetail,
+      openRating,
+      openReport,
+      openVisitModal,
+      popularAreas,
+      profileTab,
+      publishMessListing,
+      publishRoomListing,
+      pushPayload,
+      ratingModal,
+      recentSearches,
+      refreshAuthenticatedData,
+      refreshHomeFeed,
+      refreshMesses,
+      refreshPopularAreas,
+      refreshSupportedCities,
+      refreshViewportMap,
+      reportModal,
+      requireAuth,
+      respondToVisit,
+      resultsCategory,
+      retryChatMessage,
+      runRoomSearch,
+      runWithLoader,
+      savedIds,
+      scheduledVisits,
+      searchDistrict,
+      searchDraft,
+      searchError,
+      searchHasLoaded,
+      searchHasMore,
+      searchLoading,
+      searchLoadingMore,
+      searchQuery,
+      searchResults,
+      searchScope,
+      searchTotalCount,
+      selectPlaceSuggestion,
+      sendChatMessage,
+      setCity,
+      showToast,
+      sortBy,
+      stompConnected,
+      submitRating,
+      submitReport,
+      submitVisitOutcome,
+      supportedCities,
+      toastMsg,
+      toastVisible,
+      toggleSave,
+      unreadInboxCount,
+      unreadNotifCount,
+      updateLocalUser,
+      user,
+      visitDate,
+      visitFollowupModal,
+      visitTime,
+      visitsError,
+      wishlistError,
+      wishlistItems,
+    ]
+  );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

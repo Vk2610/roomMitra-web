@@ -1,27 +1,69 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
+import { GoogleOAuthProvider } from '@react-oauth/google';
+import { GOOGLE_CLIENT_ID } from './lib/env';
 import { AppStateProvider, useAppState } from './store/AppStateContext';
 import { Navbar } from './components/layout/Navbar';
 import { BottomNav } from './components/layout/BottomNav';
 import { Modals } from './components/layout/Modals';
 import { FeedbackOverlays } from './features/notifications/components/FeedbackOverlays';
 import { RoomitraLoader } from './components/ui/RoomitraLoader';
+import { SkeletonPage } from './components/ui/skeleton';
 import { SiteHomePage } from './pages/SiteHomePage';
-import { AboutPage } from './pages/AboutPage';
-import { AuthPage } from './pages/auth/AuthPage';
 import { HomePage } from './pages/rooms/HomePage';
-import { MessPage } from './pages/mess/MessPage';
-import { ListMessPage } from './pages/mess/ListMessPage';
-import { SearchPage } from './pages/rooms/SearchPage';
-import { ResultsPage } from './pages/rooms/ResultsPage';
-import { FilterPage } from './pages/rooms/FilterPage';
-import { ListingDetailPage } from './pages/rooms/ListingDetailPage';
-import { MapPage } from './pages/rooms/MapPage';
-import { ListRoomPage } from './pages/rooms/ListRoomPage';
-import { WishlistPage } from './pages/rooms/WishlistPage';
-import { InboxPage } from './pages/inbox/InboxPage';
-import { NotificationsPage } from './pages/notifications/NotificationsPage';
-import { ProfilePage } from './pages/account/ProfilePage';
-import { NotFoundPage } from './pages/NotFoundPage';
+
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+const PrivacyPage = lazy(() =>
+  import('./pages/legal/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+);
+const TermsPage = lazy(() =>
+  import('./pages/legal/TermsPage').then((m) => ({ default: m.TermsPage })),
+);
+const AuthPage = lazy(() =>
+  import('./pages/auth/AuthPage').then((m) => ({ default: m.AuthPage })),
+);
+const MessPage = lazy(() =>
+  import('./pages/mess/MessPage').then((m) => ({ default: m.MessPage })),
+);
+const ListMessPage = lazy(() =>
+  import('./pages/mess/ListMessPage').then((m) => ({ default: m.ListMessPage })),
+);
+const SearchPage = lazy(() =>
+  import('./pages/rooms/SearchPage').then((m) => ({ default: m.SearchPage })),
+);
+const ResultsPage = lazy(() =>
+  import('./pages/rooms/ResultsPage').then((m) => ({ default: m.ResultsPage })),
+);
+const FilterPage = lazy(() =>
+  import('./pages/rooms/FilterPage').then((m) => ({ default: m.FilterPage })),
+);
+const ListingDetailPage = lazy(() =>
+  import('./pages/rooms/ListingDetailPage').then((m) => ({ default: m.ListingDetailPage })),
+);
+const MapPage = lazy(() =>
+  import('./pages/rooms/MapPage').then((m) => ({ default: m.MapPage })),
+);
+const ListRoomPage = lazy(() =>
+  import('./pages/rooms/ListRoomPage').then((m) => ({ default: m.ListRoomPage })),
+);
+const WishlistPage = lazy(() =>
+  import('./pages/rooms/WishlistPage').then((m) => ({ default: m.WishlistPage })),
+);
+const InboxPage = lazy(() =>
+  import('./pages/inbox/InboxPage').then((m) => ({ default: m.InboxPage })),
+);
+const NotificationsPage = lazy(() =>
+  import('./pages/notifications/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
+  })),
+);
+const ProfilePage = lazy(() =>
+  import('./pages/account/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+);
 
 function RoomMitraShell() {
   const {
@@ -41,6 +83,10 @@ function RoomMitraShell() {
         return <SiteHomePage />;
       case 'about':
         return <AboutPage />;
+      case 'privacy':
+        return <PrivacyPage />;
+      case 'terms':
+        return <TermsPage />;
       case 'auth':
         return <AuthPage />;
       case 'home':
@@ -79,7 +125,11 @@ function RoomMitraShell() {
   return (
     <div className="min-h-screen w-full flex flex-col overflow-x-clip">
       <Navbar />
-      <main className="flex-1 w-full">{renderScreen()}</main>
+      <main className="flex-1 w-full">
+        <Suspense fallback={<SkeletonPage variant="home" message="Loading view" />}>
+          {renderScreen()}
+        </Suspense>
+      </main>
       <BottomNav />
       <Modals />
       <FeedbackOverlays />
@@ -92,9 +142,15 @@ function RoomMitraShell() {
 }
 
 export default function App() {
-  return (
+  const appContent = (
     <AppStateProvider>
       <RoomMitraShell />
     </AppStateProvider>
+  );
+
+  return GOOGLE_CLIENT_ID ? (
+    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{appContent}</GoogleOAuthProvider>
+  ) : (
+    appContent
   );
 }

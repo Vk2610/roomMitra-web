@@ -48,6 +48,7 @@ export class ApiError extends Error {
 export interface GraphQlRequestOptions {
   skipAuth?: boolean;
   skipUnauthenticatedHandler?: boolean;
+  signal?: AbortSignal;
 }
 
 type UnauthenticatedHandler = (error: ApiError) => void;
@@ -92,8 +93,12 @@ export async function graphqlRequest<TData, TVariables = Record<string, unknown>
       method: 'POST',
       headers,
       body: JSON.stringify(variables !== undefined ? { query, variables } : { query }),
+      signal: options.signal,
     });
   } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw err;
+    }
     throw new ApiError(
       err instanceof Error ? err.message : 'Network error connecting to RoomMitra backend.',
       'INTERNAL_ERROR'

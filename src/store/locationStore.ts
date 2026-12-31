@@ -1,7 +1,4 @@
-import { useSyncExternalStore } from 'react';
-import * as authApi from '../features/auth/api/authApi';
-import type { CityInfo } from '../features/auth/types';
-import { distanceKm, reverseGeocode } from '../lib/geo';
+import { distanceKm, isWithinIndiaBounds, reverseGeocode } from '../lib/geo';
 import type { PlaceSuggestion } from '../types/geo';
 
 export type LocationMode = 'GPS' | 'SEARCHED';
@@ -35,6 +32,7 @@ export function readCachedLocation(): ActiveLocation | null {
       Number.isFinite(parsed.lat) &&
       typeof parsed.lng === 'number' &&
       Number.isFinite(parsed.lng) &&
+      isWithinIndiaBounds(parsed.lat, parsed.lng) &&
       typeof parsed.label === 'string' &&
       parsed.label.trim().length > 0
     ) {
@@ -130,6 +128,9 @@ export async function resolveGpsActiveLocation(): Promise<ActiveLocation> {
 }
 
 export function suggestionToActiveLocation(suggestion: PlaceSuggestion): ActiveLocation {
+  if (!isWithinIndiaBounds(suggestion.lat, suggestion.lng)) {
+    throw new Error('Selected location is outside supported India bounds.');
+  }
   const isDistrict = suggestion.resultType === 'DISTRICT';
   const resolvedDistrict =
     suggestion.district?.trim() ||
@@ -151,7 +152,6 @@ export function suggestionToActiveLocation(suggestion: PlaceSuggestion): ActiveL
 export interface LocationStoreState {
   activeLocation: ActiveLocation | null;
   status: LocationStatus;
-  supportedCities: CityInfo[];
 }
 
 const initialCached = readCachedLocation();
@@ -159,7 +159,6 @@ const initialCached = readCachedLocation();
 let state: LocationStoreState = {
   activeLocation: initialCached,
   status: initialCached ? 'READY' : 'INITIALIZING',
-  supportedCities: [],
 };
 
 const listeners = new Set<() => void>();
@@ -186,35 +185,4 @@ export const locationStore = {
     };
     emit();
   },
-  setStatus(status: LocationStatus) {
-    state = { ...state, status };
-    emit();
-  },
-  setSupportedCities(cities: CityInfo[]) {
-    if (Array.isArray(cities) && cities.length > 0) {
-      state = { ...state, supportedCities: cities };
-      emit();
-    }
-  },
-  async loadSupportedCities(): Promise<CityInfo[]> {
-    const cities = await authApi.fetchSupportedCities().catch(() => null);
-    if (Array.isArray(cities) && cities.length > 0) {
-      locationStore.setSupportedCities(cities);
-      return cities;
-    }
-    return state.supportedCities;
-  },
-  async detectGpsLocation(): Promise<ActiveLocation> {
-    const loc = await resolveGpsActiveLocation();
-    locationStore.setActiveLocation(loc, 'READY');
-    return loc;
-  },
 };
-
-export function useLocationStore(): LocationStoreState {
-  return useSyncExternalStore(
-    locationStore.subscribe,
-    locationStore.getState,
-    locationStore.getState
-  );
-}

@@ -1,5 +1,5 @@
 import { LocateFixed, MapPin, Search, X } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { fetchPlaceSuggestions } from '../../lib/geo';
 import { ApiError } from '../../lib/graphqlClient';
 import type { PlaceSuggestion } from '../../types/geo';
@@ -16,6 +16,7 @@ export interface AddressAutocompleteProps {
     nearLat?: number | null;
     nearLng?: number | null;
     limit?: number;
+    signal?: AbortSignal;
   }) => Promise<PlaceSuggestion[]>;
   onSelect: (suggestion: PlaceSuggestion) => void;
   onFreeTextSubmit?: (rawText: string) => void;
@@ -65,8 +66,12 @@ export function AddressAutocomplete({
   const [rateLimited, setRateLimited] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
 
+  const baseId = useId();
+  const listboxId = `${baseId}-listbox`;
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const reqSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
   const lastSelectedTextRef = useRef('');
 
   // Sync external initialValue changes (e.g., after GPS reverse-geocode) in uncontrolled mode
@@ -94,6 +99,7 @@ export function AddressAutocomplete({
   useEffect(() => {
     const trimmed = input.trim().slice(0, 120);
     if (trimmed.length < 3 || trimmed === lastSelectedTextRef.current) {
+      abortRef.current?.abort();
       setItems([]);
       setLoading(false);
       setRateLimited(false);
@@ -102,6 +108,9 @@ export function AddressAutocomplete({
 
     const seq = ++reqSeqRef.current;
     const timer = window.setTimeout(async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       setLoading(true);
       setRateLimited(false);
       try {
@@ -111,12 +120,14 @@ export function AddressAutocomplete({
           nearLat: nearLat ?? null,
           nearLng: nearLng ?? null,
           limit: 6,
+          signal: controller.signal,
         });
-        if (seq === reqSeqRef.current) {
+        if (seq === reqSeqRef.current && !controller.signal.aborted) {
           setItems(Array.isArray(res) ? res : []);
           setActiveIndex(-1);
         }
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         if (seq === reqSeqRef.current) {
           setItems([]);
           if (err instanceof ApiError && err.errorCode === 'RATE_LIMITED') {
@@ -124,13 +135,16 @@ export function AddressAutocomplete({
           }
         }
       } finally {
-        if (seq === reqSeqRef.current) {
+        if (seq === reqSeqRef.current && !controller.signal.aborted) {
           setLoading(false);
         }
       }
     }, 350);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [input, nearLat, nearLng]);
 
   const handleChoose = (place: PlaceSuggestion) => {
@@ -203,6 +217,12 @@ export function AddressAutocomplete({
           placeholder={placeholder}
           role="combobox"
           aria-expanded={open && hasDropdownContent}
+          aria-controls={open && hasDropdownContent ? listboxId : undefined}
+          aria-activedescendant={
+            open && activeIndex >= 0 && items[activeIndex]
+              ? `${listboxId}-opt-${activeIndex}`
+              : undefined
+          }
           aria-autocomplete="list"
           autoComplete="off"
           className={
@@ -232,10 +252,7 @@ export function AddressAutocomplete({
       </div>
 
       {open && hasDropdownContent && (
-        <div
-          role="listbox"
-          className="absolute left-0 right-0 z-[75] mt-1.5 overflow-hidden rounded-lg border border-[#d5dbd8] bg-white shadow-lg max-h-72 overflow-y-auto"
-        >
+        <div className="absolute left-0 right-0 z-[75] mt-1.5 overflow-hidden rounded-lg border border-[#d5dbd8] bg-white shadow-lg max-h-72 overflow-y-auto">
           {onUseCurrentLocation && (
             <button
               type="button"
@@ -272,61 +289,65 @@ export function AddressAutocomplete({
             </div>
           )}
 
-          {!loading &&
-            items.map((place, idx) => {
-              const isDistrict = place.resultType === 'DISTRICT';
-              const showCount =
-                place.source === 'LOCAL_AREA' &&
-                place.activeListingCount != null &&
-                place.activeListingCount > 0;
-              return (
-                <button
-                  key={`${place.source}-${place.placeId}-${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={idx === activeIndex}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    handleChoose(place);
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#f7f8f8] transition-colors ${
-                    idx === activeIndex ? accentActiveBg : ''
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <MapPin
-                      size={15}
-                      className={`mt-0.5 shrink-0 ${
-                        place.source === 'LOCAL_AREA' ? accentText : 'text-[#606866]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-[13.5px] font-semibold text-[#1c2423]">
-                        {place.title}
-                      </p>
-                      {place.subtitle && (
-                        <p className="truncate text-[12px] text-[#606866]">{place.subtitle}</p>
+          {!loading && items.length > 0 && (
+            <div id={listboxId} role="listbox">
+              {items.map((place, idx) => {
+                const isDistrict = place.resultType === 'DISTRICT';
+                const showCount =
+                  place.source === 'LOCAL_AREA' &&
+                  place.activeListingCount != null &&
+                  place.activeListingCount > 0;
+                return (
+                  <button
+                    key={`${place.source}-${place.placeId}-${idx}`}
+                    id={`${listboxId}-opt-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={idx === activeIndex}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleChoose(place);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#f7f8f8] transition-colors ${
+                      idx === activeIndex ? accentActiveBg : ''
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <MapPin
+                        size={15}
+                        className={`mt-0.5 shrink-0 ${
+                          place.source === 'LOCAL_AREA' ? accentText : 'text-[#606866]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[13.5px] font-semibold text-[#1c2423]">
+                          {place.title}
+                        </p>
+                        {place.subtitle && (
+                          <p className="truncate text-[12px] text-[#606866]">{place.subtitle}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isDistrict && (
+                        <span className="rounded-md border border-[#d5dbd8] bg-[#f7f8f8] px-2 py-0.5 text-[11px] font-semibold text-[#525c59]">
+                          District
+                        </span>
+                      )}
+                      {showCount && (
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${accentBadgeBg}`}
+                        >
+                          {place.activeListingCount} listings
+                        </span>
                       )}
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isDistrict && (
-                      <span className="rounded-md border border-[#d5dbd8] bg-[#f7f8f8] px-2 py-0.5 text-[11px] font-semibold text-[#525c59]">
-                        District
-                      </span>
-                    )}
-                    {showCount && (
-                      <span
-                        className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${accentBadgeBg}`}
-                      >
-                        {place.activeListingCount} listings
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

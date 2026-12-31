@@ -1,6 +1,6 @@
 import { ArrowLeft, MapPin, Search } from 'lucide-react';
 import { DiscoveryBar } from '../../components/layout/Navbar';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import { createDefaultFilters } from '../../lib/filterEngine';
 import { BrandSelect } from '../../components/ui/BrandSelect';
@@ -15,8 +15,10 @@ import {
 
 export function ResultsPage() {
   const {
+    activeLocation,
     locationLabel,
     city,
+    isInitialLoading: isBootLoading,
     searchResults,
     searchTotalCount,
     searchHasMore,
@@ -51,17 +53,23 @@ export function ResultsPage() {
   const isInitialLoading = Boolean(searchLoading && (!searchHasLoaded || results.length === 0));
   const isRefetching = Boolean(searchLoading && searchHasLoaded && results.length > 0);
 
+  useEffect(() => {
+    if (!isBootLoading && !searchHasLoaded && !searchLoading && (activeLocation || searchQuery)) {
+      runRoomSearch({ offset: 0 });
+    }
+  }, [activeLocation, isBootLoading, runRoomSearch, searchHasLoaded, searchLoading, searchQuery]);
+
   return (
     <div className="market">
       <div className="market-width results-layout">
         <div className="result-tools">
-          <button onClick={navigateBack} aria-label="Back">
+          <button type="button" onClick={navigateBack} aria-label="Back">
             <ArrowLeft size={20} />
           </button>
           <DiscoveryBar>
-            <button className="search-trigger" onClick={() => navigateTo('search')}>
+            <button type="button" className="search-trigger" onClick={() => navigateTo('search')}>
               <Search size={18} />
-              <span>{searchQuery === city ? 'Search area, college, landmark…' : areaLabel}</span>
+              <span>{areaLabel || 'Search area, college, landmark…'}</span>
               <u>Edit</u>
             </button>
           </DiscoveryBar>
@@ -70,6 +78,7 @@ export function ResultsPage() {
           {['All', 'Rooms', 'Flat', 'PG', 'Hostel'].map((tab) => (
             <button
               key={tab}
+              type="button"
               aria-pressed={resultsCategory === tab}
               onClick={() => {
                 setResultsCategory(tab);

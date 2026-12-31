@@ -252,18 +252,10 @@ export function SiteHomePage() {
     e.preventDefault();
     const clean = messQuery.trim();
     if (messPlace && messPlace.title === clean) {
-      selectPlaceSuggestion(messPlace);
       setMessSearchDraft('');
       setMessSearchQuery?.('');
       setMessDietFilter(messDiet);
-      const isDistrict = messPlace.resultType === 'DISTRICT';
-      refreshMesses(null, '', messDiet, {
-        scope: isDistrict ? 'DISTRICT' : 'LOCALITY',
-        district: messPlace.district || messPlace.city || (isDistrict ? messPlace.title : null),
-        lat: messPlace.lat,
-        lng: messPlace.lng,
-        radiusKm: isDistrict ? null : 20,
-      });
+      selectPlaceSuggestion(messPlace);
     } else {
       setMessSearchDraft(clean);
       setMessSearchQuery?.(clean);

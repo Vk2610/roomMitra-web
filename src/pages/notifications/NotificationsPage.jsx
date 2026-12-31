@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as api from '../../features/notifications/api/notificationApi';
 import {
@@ -19,6 +19,7 @@ export function NotificationsPage() {
     authDataHasLoaded,
     notificationsError,
     refreshAuthenticatedData,
+    openAuth,
     setActiveModal,
     setVisitFollowupModal,
     openChat,
@@ -26,6 +27,7 @@ export function NotificationsPage() {
     navigateBack,
     showToast,
   } = useAppState();
+  const [markingRead, setMarkingRead] = useState(false);
   const isInitialLoading = Boolean(
     isAuthLoading || (user && authDataLoading && !authDataHasLoaded && notifications.length === 0)
   );
@@ -33,17 +35,50 @@ export function NotificationsPage() {
   const shown =
     notifTab === 'all' ? notifications : notifications.filter((n) => n.audience === notifTab);
   const handleOpenPrefs = () => {
+    if (!user) {
+      openAuth('signin');
+      return;
+    }
     setActiveModal('notif-prefs');
   };
   const handleMarkAllRead = async () => {
+    if (!user || markingRead || notifications.length === 0) return;
+    const prevSnapshot = notifications;
+    setMarkingRead(true);
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
     try {
       await api.markAllNotificationsRead();
       showToast('All notifications marked read');
     } catch (err) {
+      setNotifications(prevSnapshot);
       showToast(err instanceof Error ? err.message : 'Could not mark read');
+    } finally {
+      setMarkingRead(false);
     }
   };
+  if (!isInitialLoading && !user) {
+    return (
+      <div className="workspace">
+        <div className="market-width alerts">
+          <div className="empty-copy">
+            <p className="text-[17px] font-bold text-[#1c2423]">
+              Sign in to view notifications
+            </p>
+            <p className="text-[14px] text-[#606866] mt-1">
+              Track visit updates, incoming requests, and listing alerts in one place.
+            </p>
+            <button
+              type="button"
+              onClick={() => openAuth('signin')}
+              className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
+            >
+              Sign In
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="workspace">
       <div className="market-width alerts">
@@ -73,10 +108,11 @@ export function NotificationsPage() {
               </button>
               <button
                 type="button"
+                disabled={markingRead || notifications.length === 0}
                 onClick={handleMarkAllRead}
-                className="text-[13px] font-semibold text-[#525c59] underline hover:text-[#1c2423]"
+                className="text-[13px] font-semibold text-[#525c59] underline hover:text-[#1c2423] disabled:opacity-40"
               >
-                Mark read
+                {markingRead ? 'Marking…' : 'Mark read'}
               </button>
             </div>
           </div>
@@ -109,6 +145,14 @@ export function NotificationsPage() {
             />
           ) : (
             <>
+              {notificationsError && (
+                <ErrorState
+                  compact
+                  title="Could not refresh notifications"
+                  message={notificationsError}
+                  onRetry={refreshAuthenticatedData}
+                />
+              )}
               {!shown.length && <p className="py-10 text-[#606866]">No notifications here yet.</p>}
               {shown.map((n) => (
             <div key={n.id} className="alert-row" data-unread={n.unread}>

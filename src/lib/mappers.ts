@@ -17,10 +17,9 @@ import type { MapMessPin } from '../types/geo';
 import { getCloudinaryUrl } from './cloudinary';
 
 export function buildInitials(name: string | null | undefined): string {
-  const parts = String(name || 'User')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const raw = String(name || '').trim();
+  if (!raw) return 'RM';
+  const parts = raw.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'RM';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
@@ -229,9 +228,9 @@ export function mapSortToApi(sort: string): RoomSortBy {
 }
 
 export function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return 'Just now';
+  if (!iso) return '';
   const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return iso;
+  if (Number.isNaN(ts)) return '';
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (diffSec < 60) return 'Just now';
   const diffMin = Math.floor(diffSec / 60);
@@ -241,6 +240,55 @@ export function formatRelativeTime(iso?: string | null): string {
   const diffDays = Math.floor(diffHr / 24);
   if (diffDays < 7) return `${diffDays}d ago`;
   return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+export interface RoomFilterStateLike {
+  maxBudget?: number;
+  maxDeposit?: number;
+  zeroBrokerage?: boolean;
+  roomTypes?: string[];
+  preferredFor?: string;
+  gender?: string;
+  furnishing?: string[];
+  maxDistance?: number | string;
+  amenities?: string[];
+  verifiedOnly?: boolean;
+}
+
+export function buildRoomFilterInput(filters: RoomFilterStateLike) {
+  const hasExplicitDistance =
+    filters.maxDistance != null && filters.maxDistance !== 'Any' && Number.isFinite(Number(filters.maxDistance));
+  const maxBudgetNum = Number(filters.maxBudget);
+  const maxDepositNum = Number(filters.maxDeposit);
+
+  return {
+    maxMonthlyRent:
+      Number.isFinite(maxBudgetNum) && maxBudgetNum < 16000 ? maxBudgetNum : null,
+    maxSecurityDeposit:
+      Number.isFinite(maxDepositNum) && maxDepositNum < 50000 ? maxDepositNum : null,
+    maxBrokerage: filters.zeroBrokerage ? 0 : null,
+    roomTypes:
+      Array.isArray(filters.roomTypes) && filters.roomTypes.length > 0
+        ? filters.roomTypes.map(mapRoomTypeToApi)
+        : null,
+    preferredFor:
+      filters.preferredFor && filters.preferredFor !== 'Any'
+        ? mapPreferredForToApi(filters.preferredFor)
+        : filters.gender && filters.gender !== 'Any'
+          ? mapPreferredForToApi(filters.gender)
+          : null,
+    furnishing:
+      Array.isArray(filters.furnishing) && filters.furnishing.length === 1
+        ? mapFurnishingToApi(filters.furnishing[0])
+        : null,
+    maxDistanceKm: hasExplicitDistance ? Number(filters.maxDistance) : null,
+    amenities:
+      Array.isArray(filters.amenities) && filters.amenities.length > 0
+        ? filters.amenities
+        : null,
+    verifiedOnly: filters.verifiedOnly ? true : null,
+    availableOnly: true,
+  };
 }
 
 export interface UiUser extends User {
@@ -294,7 +342,7 @@ export interface UiRoomListing {
   vacancy: number;
   gender: string;
   furnishing: string;
-  distance: number;
+  distance: number | null;
   verified: boolean;
   verificationNote?: string | null;
   postedByRole: ListerRole;
@@ -318,7 +366,6 @@ export interface UiRoomListing {
     verified: boolean;
     contactPhone?: string | null;
   };
-  mapPos: { x: number; y: number };
   tone: string;
   isSaved: boolean;
   addedLabel: string;
@@ -344,10 +391,13 @@ export function mapRoomToUi(
     typeof r.approxLat === 'number' && Number.isFinite(r.approxLat) ? r.approxLat : null;
   const lng =
     typeof r.approxLng === 'number' && Number.isFinite(r.approxLng) ? r.approxLng : null;
-  const posLat = lat ?? 20.5937;
-  const posLng = lng ?? 78.9629;
-  const x = Math.min(88, Math.max(12, Math.round((((posLng * 1000) % 76) + 76) % 76) + 12));
-  const y = Math.min(82, Math.max(18, Math.round((((posLat * 1000) % 64) + 64) % 64) + 18));
+  const availableOcc = Number.isFinite(Number(r.availableOccupancy))
+    ? Number(r.availableOccupancy)
+    : 0;
+  const distKm =
+    r.distanceKm != null && Number.isFinite(Number(r.distanceKm))
+      ? Number(Number(r.distanceKm).toFixed(1))
+      : null;
 
   return {
     id: r.id,
@@ -369,11 +419,11 @@ export function mapRoomToUi(
     brokerageCharge: r.brokerageCharge ?? 0,
     maintenanceCharge: r.maintenanceCharge ?? 0,
     otherCharges: r.otherCharges ?? 0,
-    maxOccupancy: r.maxOccupancy ?? Math.max(1, r.availableOccupancy),
-    vacancy: r.availableOccupancy,
+    maxOccupancy: r.maxOccupancy ?? Math.max(1, availableOcc),
+    vacancy: availableOcc,
     gender: mapPreferredForToUi(r.preferredFor),
     furnishing: mapFurnishingToUi(r.furnishing),
-    distance: r.distanceKm != null ? Number(r.distanceKm.toFixed(1)) : 1.0,
+    distance: distKm,
     verified: Boolean(r.verified),
     verificationNote: r.verificationNote,
     postedByRole: r.postedByRole,
@@ -393,11 +443,10 @@ export function mapRoomToUi(
     owner: {
       id: r.owner?.id ?? null,
       name: r.owner?.name || 'RoomMitra Host',
-      responseTime: r.owner?.responseTimeLabel || '~15 mins',
+      responseTime: r.owner?.responseTimeLabel || '',
       verified: Boolean(r.owner?.phoneVerified),
       contactPhone: r.owner?.contactPhone,
     },
-    mapPos: { x, y },
     tone: 'bg-gray-200',
     isSaved: Boolean(r.isSaved),
     addedLabel: formatRelativeTime(r.createdAt),
@@ -407,8 +456,15 @@ export function mapRoomToUi(
 }
 
 export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
-  const x = Math.min(88, Math.max(12, Math.round((((pin.approxLng * 1000) % 76) + 76) % 76) + 12));
-  const y = Math.min(82, Math.max(18, Math.round((((pin.approxLat * 1000) % 64) + 64) % 64) + 18));
+  const lat =
+    typeof pin.approxLat === 'number' && Number.isFinite(pin.approxLat) ? pin.approxLat : null;
+  const lng =
+    typeof pin.approxLng === 'number' && Number.isFinite(pin.approxLng) ? pin.approxLng : null;
+  const distKm =
+    pin.distanceKm != null && Number.isFinite(Number(pin.distanceKm))
+      ? Number(Number(pin.distanceKm).toFixed(1))
+      : null;
+
   return {
     id: pin.id,
     title: pin.title,
@@ -433,7 +489,7 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
     vacancy: pin.availableOccupancy,
     gender: 'Any',
     furnishing: 'Semi-Furnished',
-    distance: Number((pin.distanceKm || 1.0).toFixed(1)),
+    distance: distKm,
     verified: false,
     postedByRole: 'OWNER',
     ownerBadge: 'Owner',
@@ -444,11 +500,10 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
     availableFrom: 'Immediate',
     landmarks: [],
     houseRules: [],
-    approxLat: pin.approxLat,
-    approxLng: pin.approxLng,
+    approxLat: lat,
+    approxLng: lng,
     pinKind: 'ROOM',
     owner: { id: null, name: '', responseTime: '', verified: false },
-    mapPos: { x, y },
     tone: 'bg-gray-200',
     isSaved: false,
     addedLabel: '',
@@ -482,14 +537,22 @@ export interface UiMapMessPin {
   price: number | null;
   rating: number;
   reviewCount: number;
-  distance: number;
-  approxLat: number;
-  approxLng: number;
+  distance: number | null;
+  approxLat: number | null;
+  approxLng: number | null;
   photos: UiListingPhoto[];
 }
 
 export function mapMapMessPinToUi(pin: MapMessPin): UiMapMessPin {
   const coverUrl = pin.coverPhotoUrl ? getCloudinaryUrl(pin.coverPhotoUrl, 'card') : '';
+  const distKm =
+    pin.distanceKm != null && Number.isFinite(Number(pin.distanceKm))
+      ? Number(Number(pin.distanceKm).toFixed(1))
+      : null;
+  const lat =
+    typeof pin.approxLat === 'number' && Number.isFinite(pin.approxLat) ? pin.approxLat : null;
+  const lng =
+    typeof pin.approxLng === 'number' && Number.isFinite(pin.approxLng) ? pin.approxLng : null;
   return {
     id: pin.id,
     pinKind: 'MESS',
@@ -504,9 +567,9 @@ export function mapMapMessPinToUi(pin: MapMessPin): UiMapMessPin {
     price: pin.monthlyTiffinRate ?? pin.dailyRate ?? null,
     rating: Number(pin.avgRating || 0),
     reviewCount: pin.reviewCount ?? 0,
-    distance: pin.distanceKm != null ? Number(pin.distanceKm.toFixed(1)) : 0,
-    approxLat: pin.approxLat,
-    approxLng: pin.approxLng,
+    distance: distKm,
+    approxLat: lat,
+    approxLng: lng,
     photos: coverUrl
       ? [
           {

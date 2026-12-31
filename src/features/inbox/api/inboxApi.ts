@@ -12,7 +12,7 @@ export async function fetchInboxConversations(tab: InboxTab = 'ALL'): Promise<Co
     }`,
     { tab }
   );
-  return data.inboxConversations;
+  return Array.isArray(data?.inboxConversations) ? data.inboxConversations : [];
 }
 
 export async function fetchConversationMessages(
@@ -31,7 +31,7 @@ export async function fetchConversationMessages(
     }`,
     { conversationId, limit }
   );
-  return data.conversationMessages;
+  return Array.isArray(data?.conversationMessages) ? data.conversationMessages : [];
 }
 
 export async function startConversation(listingId: string): Promise<Conversation> {

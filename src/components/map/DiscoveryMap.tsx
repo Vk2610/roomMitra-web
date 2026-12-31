@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { MAP_STYLE_URL } from '../../lib/env';
 import { formatINR } from '../../lib/formatters';
+import { FALLBACK_OSM_RASTER_STYLE, INDIA_MAP_BOUNDS } from '../../lib/geo';
 import type { MapViewportBounds } from '../../types/geo';
 
 export type MapLayerMode = 'ROOMS' | 'MESSES' | 'BOTH';
@@ -42,32 +43,6 @@ export interface DiscoveryMapProps {
   onSelectRoom: (id: string) => void;
   onSelectMess: (id: string) => void;
 }
-
-const INDIA_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [68.0, 6.0],
-  [98.0, 38.0],
-];
-
-const FALLBACK_OSM_RASTER_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '© OpenStreetMap contributors | Powered by Geoapify',
-    },
-  },
-  layers: [
-    {
-      id: 'osm-tiles',
-      type: 'raster',
-      source: 'osm',
-      minzoom: 0,
-      maxzoom: 19,
-    },
-  ],
-};
 
 function detectStyleTextFont(map: maplibregl.Map): string[] | null {
   try {
@@ -286,14 +261,14 @@ export function DiscoveryMap({
       zoom: 13,
       minZoom: 5,
       maxZoom: 18,
-      maxBounds: INDIA_MAX_BOUNDS,
+      maxBounds: INDIA_MAP_BOUNDS,
       attributionControl: false,
     });
 
     map.addControl(
       new maplibregl.AttributionControl({
         compact: false,
-        customAttribution: '© OpenStreetMap contributors | Powered by Geoapify',
+        customAttribution: '© OpenStreetMap contributors',
       }),
       'bottom-right'
     );

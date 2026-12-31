@@ -8,11 +8,15 @@ export function BottomNav() {
   const showBottomNav = [
     'landing',
     'about',
+    'privacy',
+    'terms',
     'home',
     'mess',
+    'search',
     'results',
     'wishlist',
     'messages',
+    'chat',
     'profile',
   ].includes(activeScreen);
 
@@ -26,6 +30,7 @@ export function BottomNav() {
   const NavItem = ({ target, icon, label, isActive, badge = 0 }) => (
     <button
       type="button"
+      aria-current={isActive ? 'page' : undefined}
       onClick={() => navigateTo(target)}
       className="relative z-10 flex flex-col items-center justify-center px-1.5 sm:px-2 py-1 transition-all active:scale-90"
     >
@@ -60,6 +65,7 @@ export function BottomNav() {
         isActive={isSearchActive}
       />
       <button
+        type="button"
         aria-label={activeScreen === 'mess' ? 'Post a mess' : 'List a room'}
         onClick={() => navigateTo(activeScreen === 'mess' ? 'list-mess' : 'list-room')}
       >

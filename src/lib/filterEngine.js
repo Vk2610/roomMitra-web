@@ -41,9 +41,19 @@ export function getFilteredListings(listings, queryText, categoryTab, fObj, sort
     if (categoryTab && categoryTab !== 'All' && item.category !== categoryTab) return false;
     if (item.price > fObj.maxBudget) return false;
     if (fObj.roomTypes.length > 0 && !fObj.roomTypes.includes(item.filterType)) return false;
-    if (fObj.preferredFor !== 'Any' && item.gender !== fObj.preferredFor) return false;
+    if (
+      fObj.preferredFor !== 'Any' &&
+      String(item.gender || '').toLowerCase() !== String(fObj.preferredFor || '').toLowerCase()
+    ) {
+      return false;
+    }
     if (fObj.furnishing.length > 0 && !fObj.furnishing.includes(item.furnishing)) return false;
-    if (fObj.maxDistance !== 'Any' && item.distance > Number(fObj.maxDistance)) return false;
+    if (
+      fObj.maxDistance !== 'Any' &&
+      (item.distance == null || Number(item.distance) > Number(fObj.maxDistance))
+    ) {
+      return false;
+    }
     if (fObj.amenities.length > 0 && !fObj.amenities.every((am) => item.amenities.includes(am)))
       return false;
     if (fObj.verifiedOnly && !item.verified) return false;

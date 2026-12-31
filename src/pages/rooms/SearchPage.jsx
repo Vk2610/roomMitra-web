@@ -115,10 +115,11 @@ export function SearchPage() {
           <div className="shortcut-list">
             <button
               type="button"
+              disabled={locating}
               onClick={handleGpsJump}
-              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500"
+              className="text-left py-3 border-b text-[13.5px] font-medium text-gray-800 hover:border-gray-500 disabled:opacity-60"
             >
-              Use my current location (GPS)
+              {locating ? 'Detecting location…' : 'Use my current location (GPS)'}
             </button>
             <button
               type="button"
@@ -168,7 +169,7 @@ export function SearchPage() {
                 compact
                 title="Could not load popular areas"
                 message={areasError}
-                onRetry={() => refreshPopularAreas(city)}
+                onRetry={() => refreshPopularAreas(activeLocation || city)}
               />
             ) : popularAreas.length > 0 ? (
               popularAreas.map((item, idx) => (
@@ -225,9 +226,17 @@ export function SearchPage() {
               </p>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const snapshot = recentSearches;
                   setRecentSearches([]);
-                  if (user) api.clearRecentSearches().catch(() => {});
+                  if (user) {
+                    try {
+                      await api.clearRecentSearches();
+                    } catch {
+                      setRecentSearches(snapshot);
+                      showToast('Could not clear search history');
+                    }
+                  }
                 }}
                 className="text-[13px] text-gray-500 hover:text-gray-900"
               >

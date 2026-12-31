@@ -6,6 +6,7 @@ export interface User {
   profilePictureUrl: string | null;
   emailVerified: boolean;
   phoneVerified?: boolean;
+  hasPassword?: boolean;
   createdAt: string;
 }
 

@@ -199,7 +199,7 @@ export function MapPage() {
       </div>
 
       {/* Web Split View: Visible List Panel + Viewport Clustered OSM Map */}
-      {isInitialLoading && !activeLocation ? (
+      {isInitialLoading ? (
         <SkeletonPage variant="map" message="Locating nearby rooms and messes" />
       ) : mapError && visibleItems.length === 0 ? (
         <div className="market-width py-6">

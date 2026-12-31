@@ -1,20 +1,25 @@
-import { X } from 'lucide-react';
+import { Phone, X } from 'lucide-react';
 import { ModalFrame } from '../../../components/ui/ModalFrame';
 import React, { useEffect, useState } from 'react';
 import { useAppState } from '../../../store/AppStateContext';
 import * as authApi from '../api/authApi';
 import * as uploads from '../../../lib/uploadClient';
+import { isValidIndianPhone, sanitizeIndianPhone } from '../../../lib/validation';
 
 export function EditProfileModal() {
   const { user, activeModal, setActiveModal, updateLocalUser, showToast } = useAppState();
   const [profileName, setProfileName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
   const [profilePhotoUrl, setProfilePhotoUrl] = useState('');
+  const [profileError, setProfileError] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
 
   useEffect(() => {
     if (activeModal === 'edit-profile' && user) {
       setProfileName(user.name || '');
+      setProfilePhone(user.phone || '');
       setProfilePhotoUrl(user.profilePictureUrl || '');
+      setProfileError('');
     }
   }, [activeModal, user]);
 
@@ -31,23 +36,37 @@ export function EditProfileModal() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Photo upload failed');
     } finally {
+      e.target.value = '';
       setProfileSaving(false);
     }
   };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    setProfileError('');
+    const cleanedPhone = sanitizeIndianPhone(profilePhone);
+    if (cleanedPhone && !isValidIndianPhone(cleanedPhone)) {
+      setProfileError('Enter a valid 10-digit Indian mobile number starting with 6–9.');
+      return;
+    }
+
     setProfileSaving(true);
     try {
-      const updated = await authApi.updateProfile({
+      const payload = {
         name: profileName.trim(),
         profilePictureUrl: profilePhotoUrl || null,
-      });
+      };
+      if (cleanedPhone) {
+        payload.phone = cleanedPhone;
+      }
+      const updated = await authApi.updateProfile(payload);
       updateLocalUser(updated);
       setActiveModal(null);
       showToast('Profile updated');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not update profile');
+      const msg = err instanceof Error ? err.message : 'Could not update profile';
+      setProfileError(msg);
+      showToast(msg);
     } finally {
       setProfileSaving(false);
     }
@@ -74,12 +93,12 @@ export function EditProfileModal() {
           </button>
         </div>
         <div className="flex items-center gap-3">
-          <label className="cursor-pointer px-4 py-2 rounded-lg bg-[#f1f4f3] border border-[#c6cfcb] text-[13px] font-semibold text-[#1c2423] hover:border-brand">
+          <label className="relative focus-within:ring-2 focus-within:ring-brand cursor-pointer px-4 py-2 rounded-lg bg-[#f1f4f3] border border-[#c6cfcb] text-[13px] font-semibold text-[#1c2423] hover:border-brand">
             <input
               type="file"
               accept="image/jpeg,image/png"
               onChange={handlePhotoUpload}
-              className="hidden"
+              className="sr-only"
             />
             Change Avatar
           </label>
@@ -99,6 +118,31 @@ export function EditProfileModal() {
             className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px] text-[#1c2423] focus:border-brand focus:outline-none"
           />
         </div>
+        <div>
+          <label className="block text-[13px] font-semibold text-[#1c2423] mb-1.5">
+            Mobile Number (+91)
+          </label>
+          <div className="h-11 px-3.5 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] focus-within:border-brand flex items-center gap-2">
+            <Phone size={15} className="text-[#606866] shrink-0" />
+            <input
+              type="tel"
+              value={profilePhone}
+              onChange={(e) => setProfilePhone(e.target.value)}
+              placeholder="9822011223"
+              className="flex-1 bg-transparent text-[14px] text-[#1c2423] placeholder-gray-400 focus:outline-none"
+            />
+          </div>
+          {!user.phone && (
+            <p className="text-[12px] text-[#606866] mt-1">
+              Required before posting a room or mess listing.
+            </p>
+          )}
+        </div>
+        {profileError && (
+          <p role="alert" className="form-error">
+            {profileError}
+          </p>
+        )}
         <button
           type="submit"
           disabled={profileSaving}

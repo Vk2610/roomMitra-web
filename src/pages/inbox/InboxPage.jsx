@@ -1,5 +1,5 @@
 import { ArrowLeft, Bell, CalendarDays, Check, CheckCheck, Send } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CallContactButton } from '../../components/ui/CallContactButton';
 import { useAppState } from '../../store/AppStateContext';
 import {
@@ -25,6 +25,7 @@ export function InboxPage() {
     chatMessagesLoadingId,
     chatMessagesError,
     refreshAuthenticatedData,
+    openAuth,
     openChat,
     openDetail,
     respondToVisit,
@@ -46,7 +47,24 @@ export function InboxPage() {
       : inboxTab === 'chats'
         ? conversations.filter((c) => !c.hasVisitRequest)
         : conversations;
-  const activeConv = conversations.find((c) => c.id === activeChatId) || conversations[0];
+  const activeConv =
+    shown.find((c) => c.id === activeChatId) ||
+    (activeChatId ? conversations.find((c) => c.id === activeChatId) : null) ||
+    shown[0] ||
+    null;
+
+  useEffect(() => {
+    if (
+      user &&
+      activeScreen === 'messages' &&
+      activeConv &&
+      (!activeConv.messages || activeConv.messages.length === 0) &&
+      chatMessagesLoadingId !== activeConv.id
+    ) {
+      openChat(activeConv.id, { stayOnMessages: true });
+    }
+  }, [activeConv?.id, activeScreen, chatMessagesLoadingId, openChat, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const isMobileChatOpen = activeScreen === 'chat';
   const isActiveThreadLoading = Boolean(
     activeConv && chatMessagesLoadingId === activeConv.id && (!activeConv.messages || activeConv.messages.length === 0)
@@ -62,6 +80,27 @@ export function InboxPage() {
       <div className="workspace mailbox">
         <div className="market-width">
           <SkeletonPage variant="inbox" message="Loading inbox conversations" />
+        </div>
+      </div>
+    );
+  }
+  if (!user) {
+    return (
+      <div className="workspace mailbox">
+        <div className="market-width">
+          <div className="empty-copy">
+            <p className="text-[17px] font-bold text-[#1c2423]">Sign in to access your Inbox</p>
+            <p className="text-[14px] text-[#606866] mt-1">
+              Coordinate visit bookings and chat directly with room owners and tenants.
+            </p>
+            <button
+              type="button"
+              onClick={() => openAuth('signin')}
+              className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
+            >
+              Sign In
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -235,7 +274,7 @@ export function InboxPage() {
                       onRetry={() => openChat(activeConv.id)}
                     />
                   ) : (
-                    activeConv.messages.map((m, idx) => {
+                    (activeConv.messages || []).map((m, idx) => {
                     if (m.visitCard) {
                       const vc = m.visitCard;
                       const isActiveVisit = !['CANCELLED', 'COMPLETED'].includes(vc.apiStatus);

@@ -3,6 +3,7 @@ import {
   SEARCH_MESSES_QUERY,
 } from '../../../graphql/geoQueries';
 import { ApiError, graphqlRequest } from '../../../lib/graphqlClient';
+import { isSchemaArgError } from '../../../lib/validation';
 import type { MapMessPin, MapViewportBounds } from '../../../types/geo';
 import type {
   CreateMessInput,
@@ -12,13 +13,6 @@ import type {
   MessListing,
 } from '../types';
 
-function isSchemaArgError(err: unknown): boolean {
-  if (!(err instanceof ApiError)) return false;
-  return /Unknown argument|not defined|Variable .* type|Unknown field|Field .* is undefined/i.test(
-    err.message || ''
-  );
-}
-
 const MESS_FIELDS = `
   id name city locality postedByRole dietType timings
   dailyRate monthlyTiffinRate mealPlans menuHighlight subscriptionDetails
@@ -27,15 +21,18 @@ const MESS_FIELDS = `
   createdAt
 `;
 
-export async function searchMesses(params: {
-  city?: string | null;
-  district?: string | null;
-  query?: string | null;
-  dietType?: DietType;
-  searchLat?: number | null;
-  searchLng?: number | null;
-  radiusKm?: number | null;
-}): Promise<MessListing[]> {
+export async function searchMesses(
+  params: {
+    city?: string | null;
+    district?: string | null;
+    query?: string | null;
+    dietType?: DietType;
+    searchLat?: number | null;
+    searchLng?: number | null;
+    radiusKm?: number | null;
+  },
+  signal?: AbortSignal
+): Promise<MessListing[]> {
   const hasCoords =
     typeof params.searchLat === 'number' &&
     Number.isFinite(params.searchLat) &&
@@ -58,11 +55,12 @@ export async function searchMesses(params: {
   try {
     const data = await graphqlRequest<{ searchMesses: MessListing[] }, typeof variables>(
       SEARCH_MESSES_QUERY,
-      variables
+      variables,
+      { signal }
     );
-    return data.searchMesses;
+    return Array.isArray(data?.searchMesses) ? data.searchMesses : [];
   } catch (err) {
-    if (!isSchemaArgError(err)) throw err;
+    if (!isSchemaArgError(err) || !(params.city || params.district || params.query)) throw err;
   }
 
   const data = await graphqlRequest<
@@ -76,21 +74,23 @@ export async function searchMesses(params: {
       city: params.city ?? params.district ?? null,
       query: params.query ?? null,
       dietType: params.dietType ?? 'ALL',
-    }
+    },
+    { signal }
   );
-  return data.searchMesses;
+  return Array.isArray(data?.searchMesses) ? data.searchMesses : [];
 }
 
 export async function fetchMapMesses(
   bounds: MapViewportBounds,
-  dietType: DietType = 'ALL'
+  dietType: DietType = 'ALL',
+  signal?: AbortSignal
 ): Promise<MapMessPin[]> {
   try {
     const data = await graphqlRequest<
       { mapMesses: MapMessPin[] },
       MapViewportBounds & { dietType: DietType }
-    >(MAP_MESSES_VIEWPORT_QUERY, { ...bounds, dietType });
-    return Array.isArray(data.mapMesses) ? data.mapMesses : [];
+    >(MAP_MESSES_VIEWPORT_QUERY, { ...bounds, dietType }, { signal });
+    return Array.isArray(data?.mapMesses) ? data.mapMesses : [];
   } catch (err) {
     if (isSchemaArgError(err)) return [];
     throw err;
@@ -102,6 +102,9 @@ export async function fetchMessDetail(id: string): Promise<MessListing> {
     `query MessDetail($id: ID!) { messDetail(id: $id) { ${MESS_FIELDS} } }`,
     { id }
   );
+  if (!data?.messDetail) {
+    throw new ApiError('Mess listing not found.', 'NOT_FOUND');
+  }
   return data.messDetail;
 }
 
@@ -109,7 +112,7 @@ export async function fetchMyMessListings(): Promise<MessListing[]> {
   const data = await graphqlRequest<{ myMessListings: MessListing[] }>(
     `query MyMessListings { myMessListings { ${MESS_FIELDS} } }`
   );
-  return data.myMessListings;
+  return Array.isArray(data?.myMessListings) ? data.myMessListings : [];
 }
 
 export async function createMessListing(input: CreateMessInput): Promise<MessListing> {

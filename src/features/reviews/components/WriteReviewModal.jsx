@@ -10,7 +10,18 @@ import { useAppState } from '../../../store/AppStateContext';
 import '../../../theme/site.css';
 
 export function WriteReviewModal() {
-  const { ratingModal, setRatingModal, submitRating, listings, messes } = useAppState();
+  const {
+    ratingModal,
+    setRatingModal,
+    submitRating,
+    listings,
+    searchResults = [],
+    wishlistItems = [],
+    myListings = [],
+    detailData,
+    messes,
+    myMessListings = [],
+  } = useAppState();
   const [hoveredStar, setHoveredStar] = useState(0);
 
   const isOpen = Boolean(ratingModal);
@@ -23,8 +34,14 @@ export function WriteReviewModal() {
   const isMess = ratingModal.targetType === 'MESS';
   const targetKey = isMess ? 'MESS' : 'ROOM';
   const item = isMess
-    ? messes.find((m) => m.id === ratingModal.listingId)
-    : listings.find((x) => x.id === ratingModal.listingId);
+    ? [...messes, ...myMessListings].find((m) => m.id === ratingModal.listingId)
+    : [
+        ...(detailData ? [detailData] : []),
+        ...listings,
+        ...searchResults,
+        ...wishlistItems,
+        ...myListings,
+      ].find((x) => x.id === ratingModal.listingId);
   const title = item ? (isMess ? item.name : item.title) : 'Rate Listing';
 
   const selectedStars = Number(ratingModal.stars || 0);
@@ -197,6 +214,7 @@ export function WriteReviewModal() {
         {/* Submit */}
         <button
           type="button"
+          disabled={selectedStars === 0}
           onClick={submitRating}
           className={`rm-review-submit${selectedStars > 0 ? ' is-ready' : ''}`}
         >

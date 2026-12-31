@@ -10,7 +10,7 @@ export async function fetchMyScheduledVisits(): Promise<VisitRequest[]> {
   const data = await graphqlRequest<{ myScheduledVisits: VisitRequest[] }>(
     `query MyScheduledVisits { myScheduledVisits { ${VISIT_FIELDS} } }`
   );
-  return data.myScheduledVisits;
+  return Array.isArray(data?.myScheduledVisits) ? data.myScheduledVisits : [];
 }
 
 export async function bookVisit(params: {

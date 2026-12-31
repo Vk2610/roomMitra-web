@@ -29,4 +29,3 @@ export const MAP_STYLE_URL: string =
   'https://tiles.openfreemap.org/styles/liberty';
 
 export const GOOGLE_CLIENT_ID: string = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
-export const GOOGLE_OAUTH_URL: string = (import.meta.env.VITE_GOOGLE_OAUTH_URL || '').trim();

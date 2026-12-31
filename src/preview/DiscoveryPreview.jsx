@@ -94,8 +94,10 @@ export default function DiscoveryPreview() {
   );
   const [visitTime, setVisitTime] = useState('11:00 AM');
   const [visitFollowupModal, setVisitFollowupModal] = useState(null);
-  const [mapRadius, setMapRadius] = useState(3);
+  const [mapLayerMode, setMapLayerMode] = useState('BOTH');
+  const [mapDietType, setMapDietType] = useState('ALL');
   const [mapSelectedId, setMapSelectedId] = useState('');
+  const [mapSelectedKind, setMapSelectedKind] = useState('ROOM');
   const [profileTab, setProfileTab] = useState(params.get('tab') || 'visits');
   const [inboxTab, setInboxTab] = useState('all');
   const [notifTab, setNotifTab] = useState('all');
@@ -308,10 +310,18 @@ export default function DiscoveryPreview() {
     setVisitTime,
     visitFollowupModal,
     setVisitFollowupModal,
-    mapRadius,
-    setMapRadius,
+    mapLayerMode,
+    setMapLayerMode,
+    mapDietType,
+    setMapDietType,
+    mapPins: inventory,
+    mapMessPins: messes,
+    mapCameraKey: 0,
     mapSelectedId,
     setMapSelectedId,
+    mapSelectedKind,
+    setMapSelectedKind,
+    refreshViewportMap: noop,
     profileTab,
     setProfileTab,
     inboxTab,
@@ -402,7 +412,6 @@ export default function DiscoveryPreview() {
       setVisitFollowupModal(null);
     },
     refreshMesses: noop,
-    refreshMapPins: noop,
     refreshHomeFeed: noop,
     refreshAuthenticatedData: noop,
     stompConnected: true,

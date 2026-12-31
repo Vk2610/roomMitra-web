@@ -65,11 +65,21 @@ export function WishlistPage() {
             onRetry={refreshAuthenticatedData}
           />
         ) : saved.length > 0 ? (
-          <div className="property-grid" aria-busy={isRefetching || undefined}>
-            {saved.map((item) => (
-              <RichHorizontalCard discovery key={item.id} item={item} showFurnishing={true} />
-            ))}
-          </div>
+          <>
+            {wishlistError && (
+              <ErrorState
+                compact
+                title="Could not refresh saved wishlist"
+                message={wishlistError}
+                onRetry={refreshAuthenticatedData}
+              />
+            )}
+            <div className="property-grid" aria-busy={isRefetching || undefined}>
+              {saved.map((item) => (
+                <RichHorizontalCard discovery key={item.id} item={item} showFurnishing={true} />
+              ))}
+            </div>
+          </>
         ) : (
           <div className="empty-copy">
             <p className="text-[16px] font-bold text-[#1c2423]">No saved rooms yet</p>

@@ -70,7 +70,8 @@ export function FeedbackOverlays() {
 
       {/* Bottom Toast Snackbar */}
       <div
-        role="status"
+        role={toastVisible ? 'status' : undefined}
+        aria-hidden={!toastVisible || undefined}
         className={`fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 z-[79] w-max max-w-[calc(100vw-24px)] transition-all duration-200 pointer-events-none ${
           toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
         }`}

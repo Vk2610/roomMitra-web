@@ -146,13 +146,6 @@
   align-items: start;
 }
 
-.rm-skel-standard-card {
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid var(--rm-skel-rule);
-  overflow: hidden;
-}
-
 .rm-skel-mess-rates {
   display: flex;
   gap: 24px;

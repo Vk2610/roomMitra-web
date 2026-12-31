@@ -32,6 +32,8 @@ export function SiteFooter() {
       links: [
         { label: 'About RoomMitra', onClick: () => navigateTo('about') },
         { label: 'Explore Map', onClick: () => navigateTo('map') },
+        { label: 'Privacy Policy', onClick: () => navigateTo('privacy') },
+        { label: 'Terms of Use', onClick: () => navigateTo('terms') },
       ],
     },
     {
@@ -87,7 +89,7 @@ export function SiteFooter() {
         </div>
 
         <div className="rm-footer-bottom">
-          <p className="rm-footer-copy">&copy; 2026 RoomMitra. All rights reserved.</p>
+          <p className="rm-footer-copy">&copy; {new Date().getFullYear()} RoomMitra. All rights reserved.</p>
           <p className="rm-footer-meta">{city ? `${city} · India` : 'India'}</p>
         </div>
       </div>

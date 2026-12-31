@@ -7,14 +7,14 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const visual = isDevServe && mode === 'visual-preview';
 
   // Keep the full app available in local dev while production builds keep the maintenance gate.
-  if (!isDevServe) {
-    return {
-      root: 'maintenance',
-      publicDir: '../public',
-      build: { outDir: '../dist', emptyOutDir: true },
-      server: { port: 5173 },
-    };
-  }
+  // if (!isDevServe) {
+  //   return {
+  //     root: 'maintenance',
+  //     publicDir: '../public',
+  //     build: { outDir: '../dist', emptyOutDir: true },
+  //     server: { port: 5173 },
+  //   };
+  // }
 
   return {
     define: { __ROOM_PREVIEW__: JSON.stringify(visual) },
@@ -37,6 +37,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
       },
     ],
-    server: { port: 5173 },
+    server: {
+      port: 5173,
+      headers: {
+        'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+      },
+    },
   };
 });

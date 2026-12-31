@@ -19,6 +19,10 @@ export function getListingPhotos(item) {
 /**
  * Formats room/mess area line cleanly, showing district in parentheses
  * only when it differs from both city and locality.
+ * @param {string | null | undefined} locality
+ * @param {string | null | undefined} city
+ * @param {string | null | undefined} [district]
+ * @returns {string}
  */
 export function formatListingArea(locality, city, district) {
   const parts = [];
@@ -39,8 +43,4 @@ export function formatListingArea(locality, city, district) {
     return base ? `${base} (${cleanDistrict})` : cleanDistrict;
   }
   return base;
-}
-
-export function formatRoomLocationLine(locality, city, district) {
-  return formatListingArea(locality, city, district);
 }

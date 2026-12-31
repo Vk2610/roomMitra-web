@@ -3,7 +3,13 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import React, { useEffect, useRef, useState } from 'react';
 import { MAP_STYLE_URL } from '../../lib/env';
-import { INDIA_OVERVIEW_CENTER, isWithinIndiaBounds, reverseGeocode } from '../../lib/geo';
+import {
+  FALLBACK_OSM_RASTER_STYLE,
+  INDIA_MAP_BOUNDS,
+  INDIA_OVERVIEW_CENTER,
+  isWithinIndiaBounds,
+  reverseGeocode,
+} from '../../lib/geo';
 import { requestBrowserCoords } from '../../store/locationStore';
 import type { PlaceSuggestion } from '../../types/geo';
 import { AddressAutocomplete } from './AddressAutocomplete';
@@ -24,32 +30,6 @@ export interface LocationPinPickerProps {
   nearLat?: number | null;
   nearLng?: number | null;
 }
-
-const INDIA_BOUNDS: [[number, number], [number, number]] = [
-  [68.0, 6.0],
-  [98.0, 38.0],
-];
-
-const FALLBACK_OSM_RASTER_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '© OpenStreetMap contributors | Powered by Geoapify',
-    },
-  },
-  layers: [
-    {
-      id: 'osm-tiles',
-      type: 'raster',
-      source: 'osm',
-      minzoom: 0,
-      maxzoom: 19,
-    },
-  ],
-};
 
 export function LocationPinPicker({
   value,
@@ -134,6 +114,7 @@ export function LocationPinPicker({
     if (!container) return;
 
     let fellBackStyle = false;
+    let styleReady = false;
     const map = new maplibregl.Map({
       container,
       style: MAP_STYLE_URL,
@@ -141,21 +122,25 @@ export function LocationPinPicker({
       zoom: initialZoom,
       minZoom: 4,
       maxZoom: 18,
-      maxBounds: INDIA_BOUNDS,
+      maxBounds: INDIA_MAP_BOUNDS,
       attributionControl: false,
     });
 
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
-        customAttribution: '© OpenStreetMap contributors | Powered by Geoapify',
+        customAttribution: '© OpenStreetMap contributors',
       }),
       'bottom-right'
     );
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
+    map.on('load', () => {
+      styleReady = true;
+    });
+
     map.on('error', () => {
-      if (!fellBackStyle && MAP_STYLE_URL !== '') {
+      if (!styleReady && !fellBackStyle && MAP_STYLE_URL !== '') {
         fellBackStyle = true;
         try {
           map.setStyle(FALLBACK_OSM_RASTER_STYLE);

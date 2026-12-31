@@ -167,6 +167,7 @@ class RoomMitraStompManager {
     this.clearSubscriptions();
     this.activeToken = '';
     this.hasConnectedOnce = false;
+    this.seenKeys.clear();
     if (this.client) {
       const c = this.client;
       this.client = null;

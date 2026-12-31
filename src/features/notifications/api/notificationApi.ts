@@ -20,7 +20,7 @@ export async function fetchNotifications(
     }`,
     { audience }
   );
-  return data.notifications;
+  return Array.isArray(data?.notifications) ? data.notifications : [];
 }
 
 export async function fetchNotificationPreferences(): Promise<NotificationPreference> {

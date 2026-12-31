@@ -1,12 +1,12 @@
 import { MAP_ROOMS_VIEWPORT_QUERY } from '../../../graphql/geoQueries';
 import { ApiError, graphqlRequest } from '../../../lib/graphqlClient';
+import { isSchemaArgError } from '../../../lib/validation';
 import type { MapViewportBounds } from '../../../types/geo';
 import type {
   AreaSummary,
   CreateRoomInput,
   HomeFeedPayload,
   MapRoomPin,
-  MovingInCostEstimate,
   PropertyCategory,
   RoomDetailPayload,
   RoomListing,
@@ -15,14 +15,6 @@ import type {
   UpdateRoomInput,
   WishlistToggleResult,
 } from '../types';
-
-function isSchemaArgError(err: unknown): boolean {
-  if (!(err instanceof ApiError)) return false;
-  const msg = err.message || '';
-  return /Unknown argument|not defined|Variable .* type|Unknown field|Field .* is undefined/i.test(
-    msg
-  );
-}
 
 const SLIM_ROOM_CARD_FIELDS = `
   id title category roomType postedByRole city locality district nearCollege
@@ -116,8 +108,11 @@ export async function fetchHomeFeed(
       }`,
       { city, district, userLat, userLng, radiusKm, category }
     );
-    return data.homeFeed;
-  } catch (err) {
+  if (!data?.homeFeed) {
+    throw new ApiError('Home feed returned empty data.', 'INTERNAL_ERROR');
+  }
+  return data.homeFeed;
+} catch (err) {
     if (isSchemaArgError(err) && (city || district)) {
       const fallbackCity = city || district || '';
       const legacy = await graphqlRequest<
@@ -136,7 +131,9 @@ export async function fetchHomeFeed(
         }`,
         { city: fallbackCity, category }
       );
-      return legacy.homeFeed;
+    const feed = legacy.homeFeed;
+    if (!feed) throw new ApiError('Home feed returned empty data.', 'INTERNAL_ERROR');
+    return feed;
     }
     throw err;
   }
@@ -187,10 +184,13 @@ export async function fetchRecentSearches(): Promise<string[]> {
   const data = await graphqlRequest<{ recentSearches: string[] }>(
     `query RecentSearches { recentSearches }`
   );
-  return data.recentSearches;
+  return Array.isArray(data?.recentSearches) ? data.recentSearches : [];
 }
 
-export async function searchRooms(input: RoomSearchInput): Promise<RoomSearchResult> {
+export async function searchRooms(
+  input: RoomSearchInput,
+  signal?: AbortSignal
+): Promise<RoomSearchResult> {
   try {
     const data = await graphqlRequest<{ searchRooms: RoomSearchResult }, { input: RoomSearchInput }>(
       `query SearchRooms($input: RoomSearchInput!) {
@@ -200,12 +200,20 @@ export async function searchRooms(input: RoomSearchInput): Promise<RoomSearchRes
           items { ${SLIM_ROOM_CARD_FIELDS} }
         }
       }`,
-      { input }
+      { input },
+      { signal }
     );
-    return data.searchRooms;
+    const res = data?.searchRooms;
+    if (!res) throw new ApiError('Search response missing.', 'INTERNAL_ERROR');
+    return {
+      totalCount: Number(res.totalCount || 0),
+      hasMore: Boolean(res.hasMore),
+      items: Array.isArray(res.items) ? res.items : [],
+    };
   } catch (err) {
     if (
       isSchemaArgError(err) &&
+      (input.city || input.district || input.query) &&
       (input.searchLat != null || input.searchLng != null || input.radiusKm != null)
     ) {
       const { searchLat: _lat, searchLng: _lng, radiusKm: _rad, ...legacyInput } = input;
@@ -220,9 +228,16 @@ export async function searchRooms(input: RoomSearchInput): Promise<RoomSearchRes
             items { ${SLIM_ROOM_CARD_FIELDS} }
           }
         }`,
-        { input: legacyInput }
+        { input: legacyInput },
+        { signal }
       );
-      return retry.searchRooms;
+      const res = retry?.searchRooms;
+      if (!res) throw new ApiError('Search response missing.', 'INTERNAL_ERROR');
+      return {
+        totalCount: Number(res.totalCount || 0),
+        hasMore: Boolean(res.hasMore),
+        items: Array.isArray(res.items) ? res.items : [],
+      };
     }
     throw err;
   }
@@ -246,22 +261,10 @@ export async function fetchRoomDetail(id: string): Promise<RoomDetailPayload> {
     }`,
     { id }
   );
+  if (!data?.roomDetail?.listing) {
+    throw new ApiError('Room listing not found.', 'NOT_FOUND');
+  }
   return data.roomDetail;
-}
-
-export async function fetchMovingInCostEstimate(listingId: string): Promise<MovingInCostEstimate> {
-  const data = await graphqlRequest<
-    { movingInCostEstimate: MovingInCostEstimate },
-    { listingId: string }
-  >(
-    `query MovingInCost($listingId: ID!) {
-      movingInCostEstimate(listingId: $listingId) {
-        firstMonthRent securityDeposit brokerageCharge maintenanceCharge otherCharges estimatedTotalUpfront disclaimer
-      }
-    }`,
-    { listingId }
-  );
-  return data.movingInCostEstimate;
 }
 
 export interface FetchMapRoomsParams {
@@ -270,6 +273,7 @@ export interface FetchMapRoomsParams {
   radiusKm?: number | null;
   bounds?: MapViewportBounds | null;
   filters?: RoomSearchInput | null;
+  signal?: AbortSignal;
 }
 
 export async function fetchMapRooms(
@@ -287,6 +291,7 @@ export async function fetchMapRooms(
   const city = params.city ?? null;
   const district = params.district ?? null;
   const radiusKm = params.radiusKm ?? 20.0;
+  const signal = params.signal;
 
   if (bounds) {
     try {
@@ -299,14 +304,18 @@ export async function fetchMapRooms(
           maxLng: number;
           filters?: RoomSearchInput | null;
         }
-      >(MAP_ROOMS_VIEWPORT_QUERY, {
-        minLat: bounds.minLat,
-        maxLat: bounds.maxLat,
-        minLng: bounds.minLng,
-        maxLng: bounds.maxLng,
-        filters,
-      });
-      return data.mapRooms;
+      >(
+        MAP_ROOMS_VIEWPORT_QUERY,
+        {
+          minLat: bounds.minLat,
+          maxLat: bounds.maxLat,
+          minLng: bounds.minLng,
+          maxLng: bounds.maxLng,
+          filters,
+        },
+        { signal }
+      );
+      return Array.isArray(data?.mapRooms) ? data.mapRooms : [];
     } catch (err) {
       if (!isSchemaArgError(err) || (!city && !district)) throw err;
     }
@@ -324,23 +333,24 @@ export async function fetchMapRooms(
         maxOccupancy availableOccupancy distanceKm approxLat approxLng coverPhotoUrl
       }
     }`,
-    { city, district, radiusKm, filters }
+    { city, district, radiusKm, filters },
+    { signal }
   );
-  return data.mapRooms;
+  return Array.isArray(data?.mapRooms) ? data.mapRooms : [];
 }
 
 export async function fetchMyListings(): Promise<RoomListing[]> {
   const data = await graphqlRequest<{ myListings: RoomListing[] }>(
     `query MyListings { myListings { ${FULL_ROOM_DETAIL_FIELDS} } }`
   );
-  return data.myListings;
+  return Array.isArray(data?.myListings) ? data.myListings : [];
 }
 
 export async function fetchMyWishlist(): Promise<RoomListing[]> {
   const data = await graphqlRequest<{ myWishlist: RoomListing[] }>(
     `query MyWishlist { myWishlist { ${SLIM_ROOM_CARD_FIELDS} } }`
   );
-  return data.myWishlist;
+  return Array.isArray(data?.myWishlist) ? data.myWishlist : [];
 }
 
 export async function createRoomListing(input: CreateRoomInput): Promise<RoomListing> {

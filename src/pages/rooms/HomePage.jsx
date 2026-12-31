@@ -42,7 +42,9 @@ export function HomePage() {
   const needsLocationGate = locationStatus === 'NEEDS_LOCATION' && !activeLocation;
   const isInitialLoading = Boolean(locationStatus === 'INITIALIZING' || (homeLoading && !homeHasLoaded));
   const isRefetching = Boolean(homeLoading && homeHasLoaded);
-  const within3km = homeFeedData?.within3KmCount ?? listings.filter((x) => x.distance <= 3).length;
+  const within3km =
+    homeFeedData?.within3KmCount ??
+    listings.filter((x) => x.distance != null && x.distance <= 3).length;
   const totalActiveCount = homeFeedData?.totalActiveCount ?? listings.length;
 
   const exploreItems =

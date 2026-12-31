@@ -51,6 +51,7 @@ export function ProfilePage() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [emailOtpNotice, setEmailOtpNotice] = useState('');
   const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [updatingVacancyId, setUpdatingVacancyId] = useState('');
   useEffect(() => {
     setAvatarFailed(false);
   }, [user?.avatarUrl]);
@@ -87,7 +88,11 @@ export function ProfilePage() {
     }
   };
   const handleQuickVacancy = async (room, delta) => {
-    const nextVac = Math.max(0, Math.min(room.maxOccupancy || 10, (room.vacancy || 0) + delta));
+    if (updatingVacancyId) return;
+    const maxOcc = room.maxOccupancy || 10;
+    const nextVac = Math.max(0, Math.min(maxOcc, (room.vacancy || 0) + delta));
+    if (nextVac === (room.vacancy || 0)) return;
+    setUpdatingVacancyId(room.id);
     try {
       await roomApi.updateRoomOccupancy(room.id, nextVac, room.maxOccupancy);
       await Promise.allSettled([
@@ -97,6 +102,8 @@ export function ProfilePage() {
       showToast(nextVac === 0 ? 'Room marked Full (0 vacancy)' : `Vacancy updated to ${nextVac}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not update vacancy');
+    } finally {
+      setUpdatingVacancyId('');
     }
   };
   return (
@@ -225,36 +232,51 @@ export function ProfilePage() {
               </div>
             </div>
           )}
-          <div className="line-tabs">
-            {[
-              ['visits', `Visits (${scheduledVisits.length})`],
-              ['listings', `My Posts (${totalPosts})`],
-              ['searches', 'Saved Areas'],
-            ].map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setProfileTab(k)}
-                aria-pressed={profileTab === k}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+          {user && (
+            <div className="line-tabs">
+              {[
+                ['visits', `Visits (${scheduledVisits.length})`],
+                ['listings', `My Posts (${totalPosts})`],
+                ['searches', 'Saved Areas'],
+              ].map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setProfileTab(k)}
+                  aria-pressed={profileTab === k}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <div className="account-content" aria-busy={isInitialAuthDataLoading || isRefetchingAuthData || undefined}>
-          <RefetchBanner visible={isRefetchingAuthData} label="Syncing account data…" />
-          {profileTab === 'visits' &&
-            (isInitialAuthDataLoading && scheduledVisits.length === 0 ? (
-              <SkeletonList variant="visit-row" count={3} />
-            ) : visitsError && scheduledVisits.length === 0 ? (
-              <ErrorState
-                title="Could not load scheduled visits"
-                message={visitsError}
-                onRetry={refreshAuthenticatedData}
-              />
-            ) : scheduledVisits.length > 0 ? (
-              <div className="visit-list">
+        {user && (
+          <div
+            className="account-content"
+            aria-busy={isInitialAuthDataLoading || isRefetchingAuthData || undefined}
+          >
+            <RefetchBanner visible={isRefetchingAuthData} label="Syncing account data…" />
+            {profileTab === 'visits' &&
+              (isInitialAuthDataLoading && scheduledVisits.length === 0 ? (
+                <SkeletonList variant="visit-row" count={3} />
+              ) : visitsError && scheduledVisits.length === 0 ? (
+                <ErrorState
+                  title="Could not load scheduled visits"
+                  message={visitsError}
+                  onRetry={refreshAuthenticatedData}
+                />
+              ) : scheduledVisits.length > 0 ? (
+                <>
+                  {visitsError && (
+                    <ErrorState
+                      compact
+                      title="Could not refresh visits"
+                      message={visitsError}
+                      onRetry={refreshAuthenticatedData}
+                    />
+                  )}
+                  <div className="visit-list">
                 {scheduledVisits.map((v) => {
                   const isLister = user && v.listerUserId === user.id;
                   const isActive = !['CANCELLED', 'COMPLETED'].includes(v.apiStatus);
@@ -337,8 +359,9 @@ export function ProfilePage() {
                     </div>
                   );
                 })}
-              </div>
-            ) : (
+                  </div>
+                </>
+              ) : (
               <div className="empty-copy">
                 <p className="text-[16px] font-bold text-[#1c2423]">No scheduled visits</p>
                 <p className="text-[14px] text-[#606866] mt-1">
@@ -374,9 +397,10 @@ export function ProfilePage() {
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
+                                disabled={updatingVacancyId === item.id || (item.vacancy || 0) <= 0}
                                 aria-label={`Decrease vacancy for ${item.title}`}
                                 onClick={() => handleQuickVacancy(item, -1)}
-                                className="w-7 h-7 rounded-lg border border-[#c6cfcb] text-[14px] font-bold text-[#1c2423]"
+                                className="w-7 h-7 rounded-lg border border-[#c6cfcb] text-[14px] font-bold text-[#1c2423] disabled:opacity-40"
                               >
                                 <Minus size={16} className="mx-auto" />
                               </button>
@@ -385,9 +409,13 @@ export function ProfilePage() {
                               </span>
                               <button
                                 type="button"
+                                disabled={
+                                  updatingVacancyId === item.id ||
+                                  (item.vacancy || 0) >= (item.maxOccupancy || 10)
+                                }
                                 aria-label={`Increase vacancy for ${item.title}`}
                                 onClick={() => handleQuickVacancy(item, 1)}
-                                className="w-7 h-7 rounded-lg border border-[#c6cfcb] text-[14px] font-bold text-[#1c2423]"
+                                className="w-7 h-7 rounded-lg border border-[#c6cfcb] text-[14px] font-bold text-[#1c2423] disabled:opacity-40"
                               >
                                 <Plus size={16} className="mx-auto" />
                               </button>
@@ -474,23 +502,23 @@ export function ProfilePage() {
                   No rooms or messes listed yet
                 </p>
                 <p className="text-[14px] text-[#606866] mt-1">
-                  Tap “<Plus size={14} /> List Room” or “Post Mess” to publish
+                  Tap “List Room” or “Post Mess” to publish
                   {city ? ` in ${city}` : ' nearby'}.
                 </p>
                 <div className="mt-4 flex items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => navigateTo('list-room')}
-                    className="h-11 px-5 rounded-lg bg-brand text-white text-[14px] font-semibold"
+                    className="h-11 px-5 rounded-lg bg-brand text-white text-[14px] font-semibold inline-flex items-center gap-1.5"
                   >
-                    <Plus size={16} /> List a Room
+                    <Plus size={16} aria-hidden="true" /> List a Room
                   </button>
                   <button
                     type="button"
                     onClick={() => navigateTo('list-mess')}
-                    className="h-11 px-5 rounded-lg bg-white border border-brand text-[#1c2423] text-[14px] font-semibold"
+                    className="h-11 px-5 rounded-lg bg-white border border-brand text-[#1c2423] text-[14px] font-semibold inline-flex items-center gap-1.5"
                   >
-                    <Plus size={16} /> Post Mess
+                    <Plus size={16} aria-hidden="true" /> Post Mess
                   </button>
                 </div>
               </div>
@@ -507,7 +535,7 @@ export function ProfilePage() {
                     compact
                     title="Could not load saved areas"
                     message={areasError}
-                    onRetry={() => refreshPopularAreas(city)}
+                    onRetry={() => refreshPopularAreas(activeLocation || city)}
                   />
                 </div>
               ) : !popularAreas.length ? (
@@ -532,7 +560,8 @@ export function ProfilePage() {
               )}
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { ImageOff, Map } from 'lucide-react';
+import { ImageOff } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 
 function PhotoWithPlaceholder({ url, label }) {
@@ -149,26 +149,5 @@ export function RoomPhotoVisual({ photo }) {
       <rect x="58" y="96" width="38" height="16" rx="5" fill="#FAFAFA" stroke="#71717A" strokeWidth="1.3" />
       <rect x="104" y="96" width="38" height="16" rx="5" fill="#FAFAFA" stroke="#71717A" strokeWidth="1.3" />
     </svg>
-  );
-}
-
-export function AnimatedLogoSlot({ size = 'md' }) {
-  return <img src={import.meta.env.BASE_URL + 'brand/roommitra-icon.png'} alt="RoomMitra Logo"
-    className="shrink-0 object-contain" style={{ width: size === 'sm' ? 54 : 60, height: size === 'sm' ? 36 : 40 }} />;
-}
-
-export function MiniMapThumb({ city, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`Open ${city} map`}
-      className="relative w-[112px] h-[112px] sm:w-[126px] sm:h-[126px] rounded-[18px] bg-gray-200 border border-gray-300 overflow-hidden shrink-0 active:scale-95 transition-transform"
-    >
-      <Map size={24} className="absolute inset-0 m-auto text-gray-700" />
-      <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-white/95 border border-gray-300 text-[11px] font-semibold text-gray-800">
-        {city}
-      </span>
-    </button>
   );
 }

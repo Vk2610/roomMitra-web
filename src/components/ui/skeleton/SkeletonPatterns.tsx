@@ -12,10 +12,8 @@ import { SrOnlyLoading } from './AsyncStates';
 export type SkeletonCardVariant =
   | 'room-discovery'
   | 'room-compact'
-  | 'room-standard'
   | 'room-recent'
-  | 'mess'
-  | 'hero-showcase';
+  | 'mess';
 
 export interface SkeletonCardProps {
   variant?: SkeletonCardVariant;
@@ -26,29 +24,6 @@ export function SkeletonCard({
   variant = 'room-discovery',
   className = '',
 }: SkeletonCardProps) {
-  if (variant === 'hero-showcase') {
-    return (
-      <div
-        aria-hidden="true"
-        className={`rm-visual-main pointer-events-none ${className}`.trim()}
-      >
-        <div className="rm-visual-photo">
-          <SkeletonImage aspectRatio="1.52" radius={0} />
-        </div>
-        <div className="rm-visual-caption">
-          <div className="flex-1 min-w-0 space-y-2">
-            <Skeleton width="68%" height={15} radius={5} />
-            <Skeleton width="48%" height={12} radius={5} />
-          </div>
-          <div className="shrink-0 space-y-2 flex flex-col items-end">
-            <Skeleton width={76} height={15} radius={5} />
-            <Skeleton width={48} height={12} radius={5} />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (variant === 'room-recent') {
     return (
       <div aria-hidden="true" className={`rm-skel-recent ${className}`.trim()}>
@@ -73,34 +48,6 @@ export function SkeletonCard({
         </div>
         <Skeleton width="72%" height={12} radius={4} />
         <Skeleton width="48%" height={17} radius={5} />
-      </div>
-    );
-  }
-
-  if (variant === 'room-standard') {
-    return (
-      <div
-        aria-hidden="true"
-        className={`rm-skel-standard-card ${className}`.trim()}
-      >
-        <SkeletonImage aspectRatio="16/10" radius={0} className="min-h-[200px]" />
-        <div className="p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex-1 min-w-0 space-y-2">
-              <Skeleton width="76%" height={16} radius={5} />
-              <Skeleton width="56%" height={13} radius={4} />
-            </div>
-            <div className="shrink-0 flex flex-col items-end space-y-1.5">
-              <Skeleton width={76} height={18} radius={5} />
-              <Skeleton width={64} height={11} radius={4} />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5 pt-3 border-t border-gray-100">
-            <Skeleton width={56} height={24} radius={9999} />
-            <Skeleton width={72} height={24} radius={9999} />
-            <Skeleton width={64} height={24} radius={9999} />
-          </div>
-        </div>
       </div>
     );
   }
@@ -422,33 +369,6 @@ export function SkeletonTable({
           ))}
         </div>
       ))}
-    </div>
-  );
-}
-
-export interface SkeletonFormProps {
-  fields?: number;
-  showSubmit?: boolean;
-  className?: string;
-}
-
-export function SkeletonForm({
-  fields = 3,
-  showSubmit = true,
-  className = '',
-}: SkeletonFormProps) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`space-y-4 w-full ${className}`.trim()}
-    >
-      {Array.from({ length: fields }).map((_, idx) => (
-        <div key={idx} className="space-y-2">
-          <Skeleton width={idx % 2 === 0 ? '34%' : '42%'} height={13} radius={4} />
-          <Skeleton width="100%" height={44} radius={8} />
-        </div>
-      ))}
-      {showSubmit && <SkeletonButton width="100%" height={44} radius={8} />}
     </div>
   );
 }

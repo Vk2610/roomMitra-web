@@ -32,6 +32,7 @@ export function Navbar() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
   const isHome = activeScreen === 'landing';
   const isAbout = activeScreen === 'about';
@@ -39,7 +40,9 @@ export function Navbar() {
   const isRoom = ['home', 'results', 'search', 'filter', 'detail', 'map', 'list-room'].includes(
     activeScreen,
   );
-  const discovery = ['landing', 'about', 'home', 'results'].includes(activeScreen);
+  const discovery = ['landing', 'about', 'privacy', 'terms', 'home', 'results'].includes(
+    activeScreen,
+  );
 
   useEffect(() => {
     setMenuOpen(false);
@@ -53,7 +56,10 @@ export function Navbar() {
       }
     };
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -83,6 +89,7 @@ export function Navbar() {
     <header className="market-header">
       <div className="market-width market-nav">
         <button
+          type="button"
           className="wordmark"
           onClick={() => navigateTo('landing')}
           title="RoomMitra Web · Home"
@@ -95,22 +102,39 @@ export function Navbar() {
           />
         </button>
         <nav aria-label="Primary" className="market-links">
-          <button aria-current={isHome} onClick={() => navigateTo('landing')}>
+          <button
+            type="button"
+            aria-current={isHome ? 'page' : undefined}
+            onClick={() => navigateTo('landing')}
+          >
             Home
           </button>
-          <button aria-current={isAbout} onClick={() => navigateTo('about')}>
+          <button
+            type="button"
+            aria-current={isAbout ? 'page' : undefined}
+            onClick={() => navigateTo('about')}
+          >
             About
           </button>
-          <button aria-current={isRoom} onClick={() => navigateTo('home')}>
+          <button
+            type="button"
+            aria-current={isRoom ? 'page' : undefined}
+            onClick={() => navigateTo('home')}
+          >
             Room
           </button>
-          <button aria-current={isMess} onClick={() => navigateTo('mess')}>
+          <button
+            type="button"
+            aria-current={isMess ? 'page' : undefined}
+            onClick={() => navigateTo('mess')}
+          >
             Mess
           </button>
         </nav>
         <div className="market-tools">
           {!discovery && <CityButton />}
           <button
+            type="button"
             title="Search area, college, landmark…"
             aria-label="Search areas"
             onClick={() => navigateTo('search')}
@@ -119,6 +143,7 @@ export function Navbar() {
           </button>
           {!discovery && <FilterButton compact />}
           <button
+            type="button"
             className="post-link"
             title={isMess ? 'Post Mess' : 'List Room'}
             aria-label={isMess ? 'Post Mess' : 'List Room'}
@@ -129,11 +154,14 @@ export function Navbar() {
           {utilities.map(([screen, label, icon, count]) => (
             <button
               key={screen}
+              type="button"
               title={label}
               aria-label={label}
               data-page={screen}
               aria-current={
                 activeScreen === screen || (screen === 'messages' && activeScreen === 'chat')
+                  ? 'page'
+                  : undefined
               }
               onClick={() => navigateTo(screen)}
             >
@@ -153,6 +181,7 @@ export function Navbar() {
           ) : user ? (
             <div className="rm-profile-wrap" ref={menuRef}>
               <button
+                ref={triggerRef}
                 type="button"
                 aria-label="Profile menu"
                 aria-haspopup="menu"
@@ -232,7 +261,7 @@ export function Navbar() {
               )}
             </div>
           ) : (
-            <button className="signin" onClick={() => openAuth('signin')}>
+            <button type="button" className="signin" onClick={() => openAuth('signin')}>
               <UserRound size={18} />
               Sign In
             </button>
@@ -247,7 +276,12 @@ function CityButton() {
   const { locationLabel, city, setActiveModal } = useAppState();
   const display = locationLabel || city || 'Set location';
   return (
-    <button className="city-choice" title="Change location" onClick={() => setActiveModal('city')}>
+    <button
+      type="button"
+      className="city-choice"
+      title="Change location"
+      onClick={() => setActiveModal('city')}
+    >
       <MapPin size={18} />
       <span>{display}</span>
       <ChevronDown size={16} />
@@ -260,6 +294,7 @@ function FilterButton({ compact }) {
   const count = countActiveFilters(filters);
   return (
     <button
+      type="button"
       className="filter-choice"
       aria-label="Open filters"
       onClick={() => navigateTo('filter')}

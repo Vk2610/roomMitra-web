@@ -146,10 +146,10 @@ export interface MapRoomPin {
   monthlyRent: number;
   maxOccupancy: number;
   availableOccupancy: number;
-  distanceKm: number;
+  distanceKm?: number | null;
   approxLat: number;
   approxLng: number;
-  coverPhotoUrl: string;
+  coverPhotoUrl?: string | null;
 }
 
 export interface PhotoInput {

@@ -25,7 +25,7 @@ const BUDGET_PRESETS = [
 ];
 
 export function FilterPage() {
-  const { locationLabel, city, listings, searchQuery, resultsCategory, draftFilters, setDraftFilters, setFilters, runRoomSearch, navigateTo, navigateBack } = useAppState();
+  const { locationLabel, city, listings, mapViewportBounds, searchQuery, resultsCategory, draftFilters, setDraftFilters, setFilters, runRoomSearch, refreshViewportMap, navigateTo, navigateBack } = useAppState();
 
   const matchCount = getFilteredListings(
     listings,
@@ -58,6 +58,9 @@ export function FilterPage() {
     };
     setFilters(next);
     runRoomSearch({ activeFilters: next, offset: 0 });
+    if (mapViewportBounds && typeof refreshViewportMap === 'function') {
+      refreshViewportMap(mapViewportBounds);
+    }
     navigateTo('results');
   };
 
@@ -324,8 +327,16 @@ export function FilterPage() {
         {/* Sticky Action Bar */}
         <footer className="rm-filter-foot">
           <p className="rm-filter-foot-summary">
-            <strong>{matchCount}</strong>{' '}
-            {matchCount === 1 ? 'property matches' : 'properties match'}
+            {listings.length > 0 ? (
+              <>
+                <strong>{matchCount}</strong> of {listings.length} loaded{' '}
+                {matchCount === 1 ? 'room matches' : 'rooms match'}
+              </>
+            ) : (
+              <>
+                <strong>{activeCount}</strong> {activeCount === 1 ? 'filter' : 'filters'} selected
+              </>
+            )}
           </p>
           <div className="rm-filter-foot-actions">
             <button
@@ -340,7 +351,7 @@ export function FilterPage() {
               onClick={applyFilters}
               className="rm-filter-apply"
             >
-              Show {matchCount} {matchCount === 1 ? 'Property' : 'Properties'}
+              Apply Filters
             </button>
           </div>
         </footer>

@@ -16,7 +16,9 @@ export function ModalFrame({ label, className, onClick, children }) {
     }
     if (event.key !== 'Tab') return;
     const controls = Array.from(
-      frame.current.querySelectorAll('button, a[href], input, select, textarea, [tabindex="0"]'),
+      frame.current.querySelectorAll(
+        'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
+      ),
     ).filter((el) => !el.disabled && el.getClientRects().length);
     const first = controls[0];
     const last = controls.at(-1);

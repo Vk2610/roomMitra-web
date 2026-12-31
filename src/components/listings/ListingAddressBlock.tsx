@@ -1,6 +1,6 @@
 import { Check, Copy, MapPin, Navigation } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { formatListingArea } from '../../utils/formatLocation';
+import { formatListingArea } from '../../lib/formatters';
 
 export interface ListingAddressBlockProps {
   exactAddress?: string | null;

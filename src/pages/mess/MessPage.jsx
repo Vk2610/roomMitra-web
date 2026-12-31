@@ -66,7 +66,7 @@ export function MessPage() {
               `Mess & Tiffin (${filtered.length})`
             )}
           </h1>
-          <button className="market-link" onClick={() => navigateTo('list-mess')}>
+          <button type="button" className="market-link" onClick={() => navigateTo('list-mess')}>
             <Plus size={20} /> Post Mess
           </button>
         </div>
@@ -112,6 +112,7 @@ export function MessPage() {
           {['All', 'Veg', 'Non-Veg', 'Veg & Non-Veg'].map((diet) => (
             <button
               key={diet}
+              type="button"
               aria-pressed={messDietFilter === diet}
               onClick={() => {
                 setMessDietFilter(diet);
@@ -195,6 +196,7 @@ export function MessPage() {
                       <div className="stay-line">
                         <h3>
                           <button
+                            type="button"
                             onClick={() => setMessDetailModal({ messId: mess.id, photoIndex: 0 })}
                           >
                             {mess.name}
@@ -202,7 +204,7 @@ export function MessPage() {
                         </h3>
                         <span className="inline-flex items-center gap-1">
                           <Star size={14} fill="currentColor" />
-                          {mess.rating} ({mess.reviews})
+                          {mess.reviews > 0 ? `${mess.rating} (${mess.reviews})` : 'New'}
                         </span>
                       </div>
                       <p>
@@ -259,10 +261,8 @@ export function MessPage() {
           )}
         </div>
         <footer>
-          <strong>Own a Mess or eat at a great one?</strong>
-          <p>
-            Owners &amp; customers can post timings, daily/tiffin rates &amp; meal photos directly.
-          </p>
+          <strong>Own a Mess service?</strong>
+          <p>Mess owners can post timings, daily/tiffin rates &amp; meal photos directly.</p>
         </footer>
       </div>
     </div>

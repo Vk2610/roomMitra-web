@@ -1,9 +1,11 @@
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck, Star, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from 'lucide-react';
+import { GoogleLogin } from '@react-oauth/google';
 import React, { useEffect, useState } from 'react';
 import { useAppState } from '../../store/AppStateContext';
 import * as api from '../../features/auth/api/authApi';
-import { GOOGLE_CLIENT_ID, GOOGLE_OAUTH_URL } from '../../lib/env';
+import { GOOGLE_CLIENT_ID } from '../../lib/env';
 import { ApiError } from '../../lib/graphqlClient';
+import { isValidIndianPhone, sanitizeIndianPhone } from '../../lib/validation';
 function getPasswordStrength(pw) {
   if (!pw) return 0;
   let score = 0;
@@ -19,6 +21,8 @@ export function AuthPage() {
     user,
     authMode,
     setAuthMode,
+    authDraft,
+    setAuthDraft,
     completeAuth,
     updateLocalUser,
     handleLocalSessionClear,
@@ -29,10 +33,19 @@ export function AuthPage() {
   } = useAppState();
   // 'auth' | 'verify-email' | 'forgot-step1' | 'forgot-step2'
   const [view, setView] = useState(() => (authMode === 'verify-email' ? 'verify-email' : 'auth'));
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const fullName = authDraft.fullName;
+  const phone = authDraft.phone;
+  const email = authDraft.email;
+  const password = authDraft.password;
+  const acceptedTerms = Boolean(authDraft.acceptedTerms);
+  const setDraftField = (field, value) =>
+    setAuthDraft((prev) => ({ ...prev, [field]: value }));
+  const setFullName = (val) => setDraftField('fullName', val);
+  const setPhone = (val) => setDraftField('phone', val);
+  const setEmail = (val) => setDraftField('email', val);
+  const setPassword = (val) => setDraftField('password', val);
+  const setAcceptedTerms = (val) => setDraftField('acceptedTerms', Boolean(val));
+  const [pendingEmail, setPendingEmail] = useState(() => authDraft.email || '');
   const [showPass, setShowPass] = useState(false);
   // Email OTP (6 digits)
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
@@ -51,13 +64,13 @@ export function AuthPage() {
   useEffect(() => {
     if (authMode === 'verify-email') {
       setView('verify-email');
-      if (user?.email) setEmail(user.email);
+      if (user?.email) {
+        setPendingEmail(user.email);
+      }
       setOtpDigits(['', '', '', '', '', '']);
       setEmailCooldown(60);
-    } else if (view === 'verify-email' && authMode !== 'verify-email') {
-      setView('auth');
     }
-  }, [authMode, user?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [authMode, user?.email]);
   useEffect(() => {
     if (emailCooldown <= 0) return;
     const t = setTimeout(() => setEmailCooldown((c) => Math.max(0, c - 1)), 1000);
@@ -127,8 +140,8 @@ export function AuthPage() {
         setErrorMsg('Full name must be between 2 and 120 characters.');
         return;
       }
-      const cleanPhone = phone.replace(/\s+/g, '');
-      if (!/^(\+91)?[6-9][0-9]{9}$/.test(cleanPhone)) {
+      const cleanPhone = sanitizeIndianPhone(phone);
+      if (!isValidIndianPhone(cleanPhone)) {
         setErrorMsg('Enter a valid 10-digit Indian mobile number starting with 6–9.');
         return;
       }
@@ -136,11 +149,17 @@ export function AuthPage() {
         setErrorMsg('Password must be 8 to 72 characters.');
         return;
       }
+      if (!acceptedTerms) {
+        setErrorMsg(
+          'Please confirm you are 18 or older, agree to the Terms of Use, and have read the Privacy Policy.',
+        );
+        return;
+      }
     }
     setLoading(true);
     try {
       if (isSignUp) {
-        const cleanPhone = phone.replace(/\s+/g, '');
+        const cleanPhone = sanitizeIndianPhone(phone);
         const cleanEmail = email.trim().toLowerCase();
         // Registration auto-dispatches Welcome Email + initial 6-digit Email Verification OTP
         const payload = await runWithLoader(
@@ -163,17 +182,31 @@ export function AuthPage() {
           { stayOnAuth: !alreadyVerified },
         );
         if (!alreadyVerified) {
-          setEmail(payload.user.email || cleanEmail);
+          setPendingEmail(payload.user.email || cleanEmail);
           setOtpDigits(['', '', '', '', '', '']);
           setEmailCooldown(60);
           setView('verify-email');
         }
       } else {
+        const cleanEmail = email.trim().toLowerCase();
         const payload = await runWithLoader(
-          () => api.loginUser(email.trim().toLowerCase(), password),
+          () => api.loginUser(cleanEmail, password),
           450,
         );
-        await completeAuth(payload, `Welcome back, ${payload.user.name}!`);
+        const alreadyVerified = Boolean(payload?.user?.emailVerified);
+        await completeAuth(
+          payload,
+          alreadyVerified
+            ? `Welcome back, ${payload.user.name}!`
+            : 'Please verify your email address to continue.',
+          { stayOnAuth: !alreadyVerified },
+        );
+        if (!alreadyVerified) {
+          setPendingEmail(payload.user.email || cleanEmail);
+          setOtpDigits(['', '', '', '', '', '']);
+          setEmailCooldown(0);
+          setView('verify-email');
+        }
       }
     } catch (err) {
       if (err instanceof ApiError && err.errorCode === 'DUPLICATE_REQUEST') {
@@ -215,7 +248,7 @@ export function AuthPage() {
     try {
       await api.requestEmailOtp();
       setEmailCooldown(60);
-      showToast(`Verification code resent to ${email || user?.email || 'your email'}.`);
+      showToast(`Verification code resent to ${pendingEmail || email || user?.email || 'your email'}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not resend verification code.');
     } finally {
@@ -279,24 +312,48 @@ export function AuthPage() {
       setLoading(false);
     }
   };
-  const handleContinueWithGoogle = () => {
+  const handleGoogleSuccess = async (credentialResponse) => {
     setErrorMsg('');
-    if (GOOGLE_OAUTH_URL) {
-      window.location.assign(GOOGLE_OAUTH_URL);
+    setDuplicateEmailHint(false);
+    if (isSignUp && !acceptedTerms) {
+      setErrorMsg(
+        'Please confirm you are 18 or older, agree to the Terms of Use, and have read the Privacy Policy before continuing with Google.',
+      );
       return;
     }
-    if (GOOGLE_CLIENT_ID) {
-      showToast('Google Sign-In requires the backend Google OAuth endpoint to finish login.');
+    const idToken = credentialResponse?.credential;
+    if (!idToken) {
+      setErrorMsg('Google did not return an ID token. Please try again.');
       return;
     }
-    showToast('Google Sign-In will be available once Google OAuth is configured.');
+    setLoading(true);
+    try {
+      const payload = await runWithLoader(() => api.continueWithGoogle(idToken), 450);
+      await completeAuth(
+        payload,
+        `Welcome to RoomMitra, ${payload.user.name}!`,
+        { stayOnAuth: false },
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  const handleGoogleError = () => {
+    setErrorMsg('Google Sign-In was cancelled or failed. Please try again.');
+  };
+  const openLegalPolicy = (e, screen) => {
+    e.preventDefault();
+    e.stopPropagation();
+    navigateTo(screen);
   };
   const strength = getPasswordStrength(view === 'forgot-step2' ? newPassword : password);
   return (
     <div className="workspace">
       <div className="market-width auth-layout">
         <div className="auth-nav">
-          <button onClick={navigateBack} className="market-link">
+          <button type="button" onClick={navigateBack} className="market-link">
             <ArrowLeft size={18} /> Back
           </button>
           <span>{city ? `${city} · Verified` : 'Verified'}</span>
@@ -344,8 +401,8 @@ export function AuthPage() {
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-white text-[#1c2423] text-[11px] font-bold shrink-0">
-              <Star size={14} fill="currentColor" /> 4.8
+            <span className="px-2.5 py-1 rounded-lg bg-white text-[#0f513c] text-[11px] font-bold shrink-0">
+              Verified Host Docs
             </span>
           </div>
         </div>
@@ -356,6 +413,7 @@ export function AuthPage() {
                 <div className="line-tabs">
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => {
                       setAuthMode('signin');
                       setErrorMsg('');
@@ -367,6 +425,7 @@ export function AuthPage() {
                   </button>
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => {
                       setAuthMode('signup');
                       setErrorMsg('');
@@ -493,6 +552,7 @@ export function AuthPage() {
                         type="button"
                         onClick={() => setShowPass((p) => !p)}
                         aria-label="Toggle password visibility"
+                        aria-pressed={showPass}
                         className="text-[#606866] hover:text-[#1c2423]"
                       >
                         {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -520,6 +580,48 @@ export function AuthPage() {
                       </div>
                     )}
                   </div>
+                  {isSignUp && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          id="auth-legal-consent"
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => {
+                            setAcceptedTerms(e.target.checked);
+                            if (e.target.checked && errorMsg) {
+                              setErrorMsg('');
+                            }
+                          }}
+                          aria-required="true"
+                          aria-invalid={Boolean(errorMsg && !acceptedTerms)}
+                          className="mt-0.5 w-4 h-4 shrink-0 rounded accent-[#0f513c] cursor-pointer"
+                        />
+                        <label
+                          htmlFor="auth-legal-consent"
+                          className="text-[13px] leading-snug text-[#323c3a] cursor-pointer select-none"
+                        >
+                          I am 18 or older, I agree to the{' '}
+                          <button
+                            type="button"
+                            onClick={(e) => openLegalPolicy(e, 'terms')}
+                            className="font-semibold text-[#0f513c] underline underline-offset-2 hover:text-[#093927]"
+                          >
+                            Terms of Use
+                          </button>{' '}
+                          and I have read the{' '}
+                          <button
+                            type="button"
+                            onClick={(e) => openLegalPolicy(e, 'privacy')}
+                            className="font-semibold text-[#0f513c] underline underline-offset-2 hover:text-[#093927]"
+                          >
+                            Privacy Policy
+                          </button>
+                          .
+                        </label>
+                      </div>
+                    </div>
+                  )}
                   <button
                     type="submit"
                     disabled={loading}
@@ -532,39 +634,75 @@ export function AuthPage() {
                         : 'Log In'}
                   </button>
                 </form>
-                <div className="relative flex items-center py-1">
-                  <div className="flex-1 border-t border-[#e3e6e5]" />
-                  <span className="px-3 text-[12px] font-semibold uppercase tracking-wider text-[#606866]">
-                    or
-                  </span>
-                  <div className="flex-1 border-t border-[#e3e6e5]" />
-                </div>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={handleContinueWithGoogle}
-                  className="w-full h-12 px-4 rounded-lg bg-white border border-[#c6cfcb] text-[#1c2423] text-[14.5px] font-semibold hover:border-brand hover:bg-[#f7f8f8] active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2.5 disabled:opacity-60"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                    />
-                  </svg>
-                  <span>Continue with Google</span>
-                </button>
+                {GOOGLE_CLIENT_ID && (
+                  <>
+                    <div className="relative flex items-center py-1">
+                      <div className="flex-1 border-t border-[#e3e6e5]" />
+                      <span className="px-3 text-[12px] font-semibold uppercase tracking-wider text-[#606866]">
+                        or
+                      </span>
+                      <div className="flex-1 border-t border-[#e3e6e5]" />
+                    </div>
+                    <div className="relative w-full flex justify-center">
+                      <div
+                        className={
+                          loading || (isSignUp && !acceptedTerms)
+                            ? 'pointer-events-none opacity-60'
+                            : ''
+                        }
+                      >
+                        <GoogleLogin
+                          onSuccess={handleGoogleSuccess}
+                          onError={handleGoogleError}
+                          text={isSignUp ? 'signup_with' : 'continue_with'}
+                          shape="rectangular"
+                          size="large"
+                          width="360"
+                        />
+                      </div>
+                      {isSignUp && !acceptedTerms && !loading && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setErrorMsg(
+                              'Please tick the box above to confirm you are 18 or older and agree to the Terms of Use and Privacy Policy before signing up with Google.',
+                            )
+                          }
+                          aria-label="Agree to the Terms of Use and Privacy Policy before signing up with Google"
+                          className="absolute inset-0 z-10 cursor-pointer bg-transparent"
+                        />
+                      )}
+                    </div>
+                    {isSignUp ? (
+                      !acceptedTerms && (
+                        <p className="text-center text-[12px] text-[#606866]">
+                          Tick the checkbox above to enable email or Google sign-up.
+                        </p>
+                      )
+                    ) : (
+                      <p className="text-center text-[12px] leading-relaxed text-[#606866]">
+                        Continuing with Google may create a new account if you don&apos;t have one.
+                        By continuing, you confirm you are 18 or older, agree to the{' '}
+                        <button
+                          type="button"
+                          onClick={(e) => openLegalPolicy(e, 'terms')}
+                          className="font-semibold text-[#0f513c] underline underline-offset-2 hover:text-[#093927]"
+                        >
+                          Terms of Use
+                        </button>{' '}
+                        and have read the{' '}
+                        <button
+                          type="button"
+                          onClick={(e) => openLegalPolicy(e, 'privacy')}
+                          className="font-semibold text-[#0f513c] underline underline-offset-2 hover:text-[#093927]"
+                        >
+                          Privacy Policy
+                        </button>
+                        .
+                      </p>
+                    )}
+                  </>
+                )}
               </>
             )}
             {/* 6-DIGIT EMAIL OTP VERIFICATION (SIGNUP / PROFILE VERIFY) */}
@@ -577,7 +715,7 @@ export function AuthPage() {
                   <p className="text-[14px] text-[#606866] mt-1 leading-relaxed">
                     We sent a 6-digit verification code to{' '}
                     <span className="font-semibold text-[#1c2423]">
-                      {email || user?.email || 'your email'}
+                      {pendingEmail || email || user?.email || 'your email'}
                     </span>
                     . Check Spam/Promotions if you don&apos;t see it.
                   </p>
@@ -603,7 +741,7 @@ export function AuthPage() {
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
                         onPaste={(e) => handleOtpPaste(idx, e)}
                         onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="h-13 py-3 text-center text-[20px] font-bold text-[#1c2423] bg-[#f7f8f8] border-2 border-[#c6cfcb] focus:border-brand rounded-lg focus:outline-none"
+                        className="h-12 py-3 text-center text-[20px] font-bold text-[#1c2423] bg-[#f7f8f8] border-2 border-[#c6cfcb] focus:border-brand rounded-lg focus:outline-none"
                       />
                     ))}
                   </div>
@@ -628,10 +766,14 @@ export function AuthPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => navigateTo('home', { replace: true })}
-                    className="w-full h-11 rounded-lg border border-[#c6cfcb] bg-white text-[14px] font-semibold text-[#1c2423] hover:border-brand inline-flex items-center justify-center gap-1.5"
+                    onClick={() => {
+                      handleLocalSessionClear?.('LOGOUT', true);
+                      setAuthMode('signin');
+                      setView('auth');
+                    }}
+                    className="w-full h-10 text-[13px] font-semibold text-[#525c59] hover:text-[#1c2423]"
                   >
-                    Skip for now <ArrowRight size={16} />
+                    Use a different account
                   </button>
                 </div>
               </div>
@@ -658,6 +800,7 @@ export function AuthPage() {
                     <input
                       type="email"
                       required
+                      aria-label="Registered email address"
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
                       placeholder="Registered email address"
@@ -750,7 +893,8 @@ export function AuthPage() {
                       <button
                         type="button"
                         aria-label="Toggle new password visibility"
-                          onClick={() => setShowNewPass((p) => !p)}
+                        aria-pressed={showNewPass}
+                        onClick={() => setShowNewPass((p) => !p)}
                         className="text-[#606866] hover:text-[#1c2423]"
                       >
                         {showNewPass ? <EyeOff size={17} /> : <Eye size={17} />}

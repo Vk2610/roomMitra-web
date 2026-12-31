@@ -13,7 +13,7 @@ export const FILTER_ROOM_TYPES = [
   'Triple Sharing',
 ];
 
-export const FILTER_PREFERRED = ['Any', 'Boys', 'Girls', 'Co-living', 'Family'];
+export const FILTER_PREFERRED = ['Any', 'Boys', 'Girls', 'Co-Living', 'Family'];
 
 export const FILTER_FURNISHING = ['Fully Furnished', 'Semi-Furnished', 'Unfurnished'];
 
@@ -129,5 +129,3 @@ export const RATING_TAGS_BY_STARS = {
     ],
   },
 };
-
-export const RATING_TAGS = RATING_TAGS_BY_STARS.ROOM[5];

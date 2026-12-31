@@ -6,9 +6,26 @@ import { formatINR, formatVacancyShort, getListingPhotos } from '../../../lib/fo
 import { RoomPhotoVisual } from '../../../components/ui/RoomVisual';
 
 export function HoverPeekModal() {
-  const { city, listings, hoverPeek, setHoverPeek, openDetail } = useAppState();
+  const {
+    city,
+    listings,
+    searchResults = [],
+    wishlistItems = [],
+    myListings = [],
+    detailData,
+    hoverPeek,
+    setHoverPeek,
+    openDetail,
+  } = useAppState();
   if (!hoverPeek) return null;
-  const item = listings.find((x) => x.id === hoverPeek.listingId);
+  const pool = [
+    ...(detailData ? [detailData] : []),
+    ...listings,
+    ...searchResults,
+    ...wishlistItems,
+    ...myListings,
+  ];
+  const item = pool.find((x) => x.id === hoverPeek.listingId);
   if (!item) return null;
   const photos = getListingPhotos(item);
   const idx = (hoverPeek.photoIndex || 0) % Math.max(1, photos.length);

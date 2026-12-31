@@ -33,11 +33,16 @@ export function EditRoomModal() {
   if (activeModal !== 'edit-room' || editTarget?.type !== 'room') return null;
   const room = editTarget.item;
 
+  const closeEdit = () => {
+    setActiveModal(null);
+    setEditTarget(null);
+  };
+
   return (
     <ModalFrame
       label="Edit Room"
       onClick={(e) => {
-        if (e.target === e.currentTarget) setActiveModal(null);
+        if (e.target === e.currentTarget) closeEdit();
       }}
       className="z-[70]"
     >
@@ -47,7 +52,7 @@ export function EditRoomModal() {
           <button
             aria-label="Close"
             type="button"
-            onClick={() => setActiveModal(null)}
+            onClick={closeEdit}
             className="shrink-0 w-9 h-9 rounded-lg hover:bg-[#f1f4f3] flex items-center justify-center"
           >
             <X size={16} />
@@ -57,6 +62,7 @@ export function EditRoomModal() {
           <label className="block text-[13px] font-semibold text-[#1c2423] mb-1">Title</label>
           <input
             type="text"
+            maxLength={160}
             value={editRoomTitle}
             onChange={(e) => setEditRoomTitle(e.target.value)}
             className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
@@ -69,6 +75,7 @@ export function EditRoomModal() {
             </label>
             <input
               type="number"
+              min={100}
               value={editRoomRent}
               onChange={(e) => setEditRoomRent(Number(e.target.value))}
               className="w-full h-11 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[14px]"
@@ -92,15 +99,29 @@ export function EditRoomModal() {
           type="button"
           disabled={editSaving}
           onClick={async () => {
+            const cleanTitle = editRoomTitle.trim();
+            const rentNum = Number(editRoomRent);
+            const vacNum = Number(editRoomVacancy);
+            if (!cleanTitle) {
+              showToast('Title cannot be empty');
+              return;
+            }
+            if (!Number.isFinite(rentNum) || rentNum < 100) {
+              showToast('Monthly rent must be at least ₹100');
+              return;
+            }
+            if (!Number.isFinite(vacNum) || vacNum < 0 || vacNum > (room.maxOccupancy || 10)) {
+              showToast(`Available vacancy must be between 0 and ${room.maxOccupancy || 10}`);
+              return;
+            }
             setEditSaving(true);
             try {
               await roomApi.updateRoomListing(room.id, {
-                title: editRoomTitle,
-                monthlyRent: editRoomRent,
-                availableOccupancy: editRoomVacancy,
+                title: cleanTitle,
+                monthlyRent: Math.round(rentNum),
+                availableOccupancy: Math.floor(vacNum),
               });
-              setActiveModal(null);
-              setEditTarget(null);
+              closeEdit();
               await Promise.allSettled([
                 refreshAuthenticatedData(),
                 refreshHomeFeed(activeLocation || city, 'All'),

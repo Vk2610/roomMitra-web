@@ -20,11 +20,16 @@ export function ConfirmDeleteModal() {
 
   if (activeModal !== 'confirm-delete' || !deleteTarget) return null;
 
+  const closeConfirm = () => {
+    setActiveModal(null);
+    setDeleteTarget(null);
+  };
+
   return (
     <ModalFrame
       label="Confirm Delete"
       onClick={(e) => {
-        if (e.target === e.currentTarget) setActiveModal(null);
+        if (e.target === e.currentTarget) closeConfirm();
       }}
       className="z-[70]"
     >
@@ -39,10 +44,7 @@ export function ConfirmDeleteModal() {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => {
-              setActiveModal(null);
-              setDeleteTarget(null);
-            }}
+            onClick={closeConfirm}
             className="h-11 rounded-lg bg-white border border-[#c6cfcb] text-[#1c2423] text-[14px] font-semibold"
           >
             Cancel

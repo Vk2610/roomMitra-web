@@ -18,7 +18,6 @@ export {
   SkeletonList,
   SkeletonProfile,
   SkeletonTable,
-  SkeletonForm,
   SkeletonPage,
   type SkeletonCardVariant,
   type SkeletonCardProps,
@@ -26,7 +25,6 @@ export {
   type SkeletonListProps,
   type SkeletonProfileProps,
   type SkeletonTableProps,
-  type SkeletonFormProps,
   type SkeletonPageVariant,
   type SkeletonPageProps,
 } from './SkeletonPatterns';

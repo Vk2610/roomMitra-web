@@ -1,15 +1,17 @@
-import { Camera, Check, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { createFreshMessWizard, useAppState } from '../../store/AppStateContext';
 import { MESS_TIMING_PRESETS } from '../../lib/constants';
 import * as uploads from '../../lib/uploadClient';
 import { LocationPinPicker } from '../../components/geo/LocationPinPicker';
 import { RoomPhotoVisual } from '../../components/ui/RoomVisual';
+import { RequirePhoneGate } from '../../features/auth/components/RequirePhoneGate';
 export function ListMessPage() {
   const {
     activeLocation,
     city,
     user,
+    isAuthLoading,
     openAuth,
     messWizard,
     setMessWizard,
@@ -57,6 +59,34 @@ export function ListMessPage() {
       </div>
     );
   }
+  if (!isAuthLoading && !user) {
+    return (
+      <div className="workspace">
+        <div className="market-width max-w-md mx-auto py-10 space-y-5">
+          <button type="button" onClick={navigateBack} className="market-link">
+            <ArrowLeft size={18} /> Back
+          </button>
+          <div className="rounded-xl border border-[#e3e6e5] bg-white p-6 space-y-4">
+            <h1 className="text-[20px] font-bold text-[#1c2423]">Sign in to Post a Mess</h1>
+            <p className="text-[14px] text-[#525c59] leading-relaxed">
+              Sign in as a mess owner to publish meal timings, daily thali rates, monthly tiffin
+              plans, and meal photos.
+            </p>
+            <button
+              type="button"
+              onClick={() => openAuth('signin')}
+              className="w-full h-11 rounded-lg bg-brand text-white text-[14px] font-semibold hover:bg-brand-hover"
+            >
+              Sign In / Create Account
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (user && !user.phone) {
+    return <RequirePhoneGate listingLabel="mess listing" />;
+  }
   const handleMealPhotos = async (e) => {
     const files = Array.from(e.target.files || []).slice(0, 4 - mw.photos.length);
     if (files.length === 0) return;
@@ -84,6 +114,7 @@ export function ListMessPage() {
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Meal photo upload failed.');
     } finally {
+      e.target.value = '';
       setUploadingPhotos(false);
     }
   };
@@ -237,7 +268,10 @@ export function ListMessPage() {
                   max="400"
                   value={mw.dailyRate}
                   onChange={(e) =>
-                    setMessWizard((prev) => ({ ...prev, dailyRate: Number(e.target.value) }))
+                    setMessWizard((prev) => ({
+                      ...prev,
+                      dailyRate: e.target.value === '' ? '' : Number(e.target.value),
+                    }))
                   }
                   className="w-full h-12 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
                 />
@@ -252,7 +286,10 @@ export function ListMessPage() {
                   max="8000"
                   value={mw.tiffinRate}
                   onChange={(e) =>
-                    setMessWizard((prev) => ({ ...prev, tiffinRate: Number(e.target.value) }))
+                    setMessWizard((prev) => ({
+                      ...prev,
+                      tiffinRate: e.target.value === '' ? '' : Number(e.target.value),
+                    }))
                   }
                   className="w-full h-12 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[15px] font-semibold text-[#1c2423] focus:border-brand focus:outline-none"
                 />
@@ -272,14 +309,14 @@ export function ListMessPage() {
                   By Mess Owner
                 </span>
               </div>
-              <label className="block w-full p-4 rounded-lg border-2 border-dashed border-gray-400 bg-white text-center cursor-pointer hover:border-brand">
+              <label className="relative block w-full p-4 rounded-lg border-2 border-dashed border-gray-400 bg-white text-center cursor-pointer hover:border-brand focus-within:ring-2 focus-within:ring-brand">
                 <input
                   type="file"
                   accept="image/jpeg,image/png"
                   multiple
                   disabled={uploadingPhotos || mw.photos.length >= 4}
                   onChange={handleMealPhotos}
-                  className="hidden"
+                  className="sr-only"
                 />
                 <span className="text-[14px] font-semibold text-[#1c2423] inline-flex items-center gap-2">
                   <Camera size={17} />{' '}

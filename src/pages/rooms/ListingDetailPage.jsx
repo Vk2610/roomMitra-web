@@ -24,9 +24,11 @@ import {
 } from '../../components/ui/skeleton';
 export function ListingDetailPage() {
   const {
-    city,
     user,
     listings,
+    searchResults = [],
+    wishlistItems = [],
+    myListings = [],
     detailId,
     detailData,
     detailMovingInCost,
@@ -54,10 +56,16 @@ export function ListingDetailPage() {
     navigateBack,
     showToast,
   } = useAppState();
+  const itemPool = [
+    ...(detailData ? [detailData] : []),
+    ...searchResults,
+    ...wishlistItems,
+    ...myListings,
+    ...listings,
+  ];
   const item =
     (detailData && detailData.id === detailId ? detailData : null) ||
-    (detailId ? listings.find((x) => x.id === detailId) : listings[0]) ||
-    null;
+    (detailId ? itemPool.find((x) => x.id === detailId) || null : null);
   if (!item && detailLoading) {
     return <SkeletonPage variant="detail" message="Loading room details" />;
   }
@@ -84,7 +92,33 @@ export function ListingDetailPage() {
     );
   }
   if (!item) {
-    return <SkeletonPage variant="detail" message="Loading room details" />;
+    return (
+      <div className="workspace room-detail">
+        <div className="market-width space-y-4 py-8">
+          <button
+            type="button"
+            onClick={navigateBack}
+            className="inline-flex gap-2 items-center text-sm font-semibold h-10"
+          >
+            <ArrowLeft size={18} />
+            <span>Back</span>
+          </button>
+          <div className="empty-copy">
+            <p className="text-[17px] font-bold text-[#1c2423]">Room not selected or unavailable</p>
+            <p className="text-[14px] text-[#606866] mt-1">
+              Open a listing from Rooms or Search to view full property details.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigateTo('home')}
+              className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
+            >
+              Browse Rooms
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
   const isRefetchingDetail = Boolean(detailLoading && detailData?.id === item.id);
   const isOwnListing = Boolean(user?.id && item.owner?.id && user.id === item.owner.id);
@@ -96,9 +130,17 @@ export function ListingDetailPage() {
   const activePhoto = photos[slideIdx] || { label: item.title, kind: 'room' };
   const isLiked = savedIds.has(item.id);
   return (
-    <div className="workspace room-detail" aria-busy={isRefetchingDetail || undefined}>
+    <div className="workspace room-detail pb-24 lg:pb-0" aria-busy={isRefetchingDetail || undefined}>
       <div className="market-width">
         <RefetchBanner visible={isRefetchingDetail} label="Refreshing room details…" />
+        {detailError && (
+          <ErrorState
+            compact
+            title="Could not load latest listing details"
+            message={detailError}
+            onRetry={() => openDetail(item.id)}
+          />
+        )}
         {/* Top Breadcrumb Bar */}
         <div className="detail-actions">
           <button
@@ -449,12 +491,10 @@ export function ListingDetailPage() {
           <div className="hidden lg:block summary-column">
             <SummaryCard
               item={item}
-              city={city}
               user={user}
               isOwnListing={isOwnListing}
               blockingVisit={blockingVisit}
               effectiveAvailableOccupancy={effectiveAvailableOccupancy}
-              movingInCost={detailMovingInCost}
               openRating={openRating}
               openReport={openReport}
               openVisitModal={openVisitModal}
@@ -493,7 +533,6 @@ export function ListingDetailPage() {
 }
 function SummaryCard({
   item,
-  city,
   user,
   isOwnListing,
   blockingVisit,
@@ -518,9 +557,10 @@ function SummaryCard({
           )}
           <button
             type="button"
-            onClick={() => !isOwnListing && openRating(item.id, 'ROOM')}
+            disabled={isOwnListing}
+            onClick={() => openRating(item.id, 'ROOM')}
             aria-label="Rate this room"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#f1f4f3] border border-brand text-[12px] font-semibold text-[#1c2423] hover:bg-brand hover:text-white active:scale-95 transition-all"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#f1f4f3] border border-brand text-[12px] font-semibold text-[#1c2423] hover:bg-brand hover:text-white active:scale-95 transition-all disabled:opacity-60 disabled:pointer-events-none"
           >
             <Star size={14} fill="currentColor" /> {item.rating} ({item.reviews}) · Rate
           </button>
