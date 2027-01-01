@@ -24,7 +24,7 @@ export function AuthPage() {
     authDraft,
     setAuthDraft,
     completeAuth,
-    updateLocalUser,
+    completeEmailVerification,
     handleLocalSessionClear,
     runWithLoader,
     navigateBack,
@@ -71,7 +71,6 @@ export function AuthPage() {
         setPendingEmail(user.email);
       }
       setOtpDigits(['', '', '', '', '', '']);
-      setEmailCooldown(60);
     }
   }, [authMode, user?.email]);
   useEffect(() => {
@@ -231,9 +230,7 @@ export function AuthPage() {
     setLoading(true);
     try {
       await runWithLoader(() => api.verifyEmailOtp(code), 400);
-      if (user) {
-        updateLocalUser({ ...user, emailVerified: true });
-      }
+      await completeEmailVerification?.();
       showToast('Email verified successfully!');
       navigateTo('home', { replace: true });
     } catch (err) {

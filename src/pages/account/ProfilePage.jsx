@@ -75,6 +75,7 @@ export function ProfilePage() {
     setSendingEmailOtp(true);
     try {
       await authApi.requestEmailOtp();
+      showToast(`Verification code sent to ${user?.email || 'your email'}.`);
       openAuth('verify-email');
     } catch (err) {
       const msg =
@@ -137,11 +138,10 @@ export function ProfilePage() {
                     ) : (
                       <button
                         type="button"
-                        disabled={sendingEmailOtp}
-                        onClick={handleStartEmailVerification}
-                        className="px-2.5 py-0.5 rounded-lg bg-brand text-white text-[12px] font-semibold disabled:opacity-60"
+                        onClick={() => openAuth('verify-email')}
+                        className="px-2.5 py-0.5 rounded-lg bg-brand text-white text-[12px] font-semibold"
                       >
-                        {sendingEmailOtp ? 'Sending…' : 'Verify Email'}
+                        Verify Email
                       </button>
                     )}
                   </div>
@@ -150,38 +150,56 @@ export function ProfilePage() {
                     {city ? ` · Discovering in ${city}` : ''}
                   </p>
                   {!user.emailVerified && (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-2 text-[12.5px] text-[#525c59]">
-                      <span>
+                    <div className="mt-2.5 space-y-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-2.5 text-[12.5px] text-[#525c59]">
+                      <p>
                         Verify your email ({user.email}) for account security &amp; recovery.
-                      </span>
-                      <button
-                        type="button"
-                        disabled={sendingEmailOtp}
-                        onClick={handleStartEmailVerification}
-                        className="font-semibold text-[#0f513c] underline hover:opacity-80 disabled:opacity-50"
-                      >
-                        Verify your email
-                      </button>
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => openAuth('verify-email')}
+                          className="font-semibold text-[#0f513c] underline hover:opacity-80"
+                        >
+                          Enter OTP
+                        </button>
+                        <button
+                          type="button"
+                          disabled={sendingEmailOtp}
+                          onClick={handleStartEmailVerification}
+                          className="font-semibold text-[#525c59] underline hover:text-[#1c2423] disabled:opacity-50"
+                        >
+                          {sendingEmailOtp ? 'Sending…' : 'Resend OTP'}
+                        </button>
+                      </div>
                     </div>
                   )}
                   {emailOtpNotice && (
-                    <p
+                    <div
                       role="status"
-                      className="mt-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-1.5 text-[12.5px] text-[#902e23]"
+                      className="mt-2 rounded-lg border border-[#e3e6e5] bg-[#f7f8f8] px-3 py-2 text-[12.5px] text-[#902e23] space-y-1"
                     >
-                      {emailOtpNotice}
-                    </p>
+                      <p>{emailOtpNotice}</p>
+                      <button
+                        type="button"
+                        onClick={() => openAuth('verify-email')}
+                        className="font-semibold text-[#0f513c] underline"
+                      >
+                        Already received a code? Enter OTP
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
               <div className="account-actions">
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('edit-profile')}
-                  className="h-10 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[13px] font-semibold text-gray-800 hover:bg-[#f1f4f3]"
-                >
-                  Edit Profile
-                </button>
+                {user.emailVerified && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('edit-profile')}
+                    className="h-10 px-4 rounded-lg bg-[#f7f8f8] border border-[#c6cfcb] text-[13px] font-semibold text-gray-800 hover:bg-[#f1f4f3]"
+                  >
+                    Edit Profile
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setActiveModal('delete-account')}
@@ -232,7 +250,7 @@ export function ProfilePage() {
               </div>
             </div>
           )}
-          {user && (
+          {user && user.emailVerified && (
             <div className="line-tabs">
               {[
                 ['visits', `Visits (${scheduledVisits.length})`],
@@ -251,7 +269,38 @@ export function ProfilePage() {
             </div>
           )}
         </div>
-        {user && (
+        {user && !user.emailVerified && (
+          <div className="account-content">
+            <div className="empty-copy space-y-3">
+              <p className="text-[18px] font-bold text-[#1c2423]">
+                Verify your email to unlock your profile
+              </p>
+              <p className="text-[14px] text-[#606866]">
+                We sent a 6-digit verification code to{' '}
+                <span className="font-semibold text-[#1c2423]">{user.email}</span>. Verify your
+                email to view visits, posted listings, saved areas, and account settings.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openAuth('verify-email')}
+                  className="h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold hover:bg-brand-hover"
+                >
+                  Enter Verification Code
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingEmailOtp}
+                  onClick={handleStartEmailVerification}
+                  className="h-11 px-5 rounded-lg bg-white border border-[#c6cfcb] text-[14px] font-semibold text-[#1c2423] hover:bg-[#f1f4f3] disabled:opacity-60"
+                >
+                  {sendingEmailOtp ? 'Sending…' : 'Resend Code'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {user && user.emailVerified && (
           <div
             className="account-content"
             aria-busy={isInitialAuthDataLoading || isRefetchingAuthData || undefined}

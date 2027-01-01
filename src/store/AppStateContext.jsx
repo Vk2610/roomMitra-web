@@ -1096,11 +1096,16 @@ export function AppStateProvider({ children }) {
       } else if (msg.type === 'SESSION_UPDATED') {
         const stored = getStoredUser();
         if (stored) {
-          setUser(mapUserToUi(stored));
-          stompManager.connect();
-          refreshAuthenticatedData();
-          if (activeScreenRef.current === 'auth' && stored.emailVerified) {
-            navigateTo('home', { replace: true });
+          const uiUser = mapUserToUi(stored);
+          setUser(uiUser);
+          if (uiUser.emailVerified) {
+            stompManager.connect();
+            refreshAuthenticatedData();
+            if (activeScreenRef.current === 'auth') {
+              navigateTo('home', { replace: true });
+            }
+          } else {
+            setAuthDataLoading(false);
           }
         }
       }
@@ -1367,8 +1372,10 @@ export function AppStateProvider({ children }) {
               const uiUser = mapUserToUi(me);
               setUser(uiUser);
               persistStoredUser(me);
-              stompManager.connect();
-              return true;
+              if (uiUser.emailVerified) {
+                stompManager.connect();
+              }
+              return uiUser.emailVerified;
             }
             return false;
           } catch (err) {
@@ -2593,8 +2600,12 @@ export function AppStateProvider({ children }) {
       setUser(uiUser);
       setAuthDraft(createFreshAuthDraft());
       setIsAuthLoading(false);
-      stompManager.connect();
-      await refreshAuthenticatedData();
+      if (uiUser.emailVerified) {
+        stompManager.connect();
+        await refreshAuthenticatedData();
+      } else {
+        setAuthDataLoading(false);
+      }
       if (!opts.stayOnAuth) {
         const prevScreen = historyRef.current.pop();
         const target = prevScreen && prevScreen !== 'auth' ? prevScreen : 'home';
@@ -2621,6 +2632,18 @@ export function AppStateProvider({ children }) {
     setUser(uiUser);
     persistStoredUser(rawUser);
   }, []);
+
+  const completeEmailVerification = useCallback(async () => {
+    const stored = getStoredUser() || userRef.current;
+    if (stored) {
+      const updated = { ...stored, emailVerified: true };
+      const uiUser = mapUserToUi(updated);
+      setUser(uiUser);
+      persistStoredUser(updated);
+    }
+    stompManager.connect();
+    await refreshAuthenticatedData();
+  }, [refreshAuthenticatedData]);
 
   const logoutUser = useCallback(async () => {
     await runWithLoader(() => api.logoutSession().catch(() => true), 350);
@@ -2794,6 +2817,7 @@ export function AppStateProvider({ children }) {
       openAuth,
       requireAuth,
       completeAuth,
+      completeEmailVerification,
       updateLocalUser,
       logoutUser,
       handleLocalSessionClear,
@@ -2850,6 +2874,7 @@ export function AppStateProvider({ children }) {
       city,
       clearAuthDraft,
       completeAuth,
+      completeEmailVerification,
       confirmBookVisit,
       conversations,
       deleteTarget,

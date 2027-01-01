@@ -70,12 +70,7 @@ function RoomMitraShell() {
     activeScreen,
     isInitialLoading,
     loadProgress,
-    isActionLoading,
-    actionProgress,
   } = useAppState();
-
-  const activeDone = !isInitialLoading && !isActionLoading;
-  const activeProgress = isInitialLoading ? loadProgress : actionProgress;
 
   const renderScreen = () => {
     switch (activeScreen) {
@@ -134,8 +129,8 @@ function RoomMitraShell() {
       <Modals />
       <FeedbackOverlays />
       <RoomitraLoader
-        progress={activeProgress}
-        done={activeDone}
+        progress={loadProgress}
+        done={!isInitialLoading}
       />
     </div>
   );

@@ -84,21 +84,26 @@ export function InboxPage() {
       </div>
     );
   }
-  if (!user) {
+  if (!user || !user.emailVerified) {
+    const unverified = Boolean(user && !user.emailVerified);
     return (
       <div className="workspace mailbox">
         <div className="market-width">
           <div className="empty-copy">
-            <p className="text-[17px] font-bold text-[#1c2423]">Sign in to access your Inbox</p>
+            <p className="text-[17px] font-bold text-[#1c2423]">
+              {unverified ? 'Verify your email to access your Inbox' : 'Sign in to access your Inbox'}
+            </p>
             <p className="text-[14px] text-[#606866] mt-1">
-              Coordinate visit bookings and chat directly with room owners and tenants.
+              {unverified
+                ? `Enter the 6-digit verification code sent to ${user.email} to message owners and tenants.`
+                : 'Coordinate visit bookings and chat directly with room owners and tenants.'}
             </p>
             <button
               type="button"
-              onClick={() => openAuth('signin')}
+              onClick={() => openAuth(unverified ? 'verify-email' : 'signin')}
               className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
             >
-              Sign In
+              {unverified ? 'Verify Email' : 'Sign In'}
             </button>
           </div>
         </div>

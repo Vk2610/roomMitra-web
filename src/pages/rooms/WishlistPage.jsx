@@ -58,6 +58,22 @@ export function WishlistPage() {
         <RefetchBanner visible={isRefetching} label="Refreshing wishlist…" className="mt-4" />
         {isInitialLoading ? (
           <SkeletonPage variant="wishlist" message="Loading your saved wishlist" />
+        ) : user && !user.emailVerified ? (
+          <div className="empty-copy">
+            <p className="text-[16px] font-bold text-[#1c2423]">
+              Verify your email to access Saved Wishlist
+            </p>
+            <p className="text-[14px] text-[#606866] mt-1">
+              Enter the 6-digit verification code sent to {user.email} to sync saved listings.
+            </p>
+            <button
+              type="button"
+              onClick={() => openAuth('verify-email')}
+              className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
+            >
+              Verify Email
+            </button>
+          </div>
         ) : wishlistError && saved.length === 0 ? (
           <ErrorState
             title="Could not load saved wishlist"

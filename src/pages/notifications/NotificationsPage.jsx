@@ -56,23 +56,26 @@ export function NotificationsPage() {
       setMarkingRead(false);
     }
   };
-  if (!isInitialLoading && !user) {
+  if (!isInitialLoading && (!user || !user.emailVerified)) {
+    const unverified = Boolean(user && !user.emailVerified);
     return (
       <div className="workspace">
         <div className="market-width alerts">
           <div className="empty-copy">
             <p className="text-[17px] font-bold text-[#1c2423]">
-              Sign in to view notifications
+              {unverified ? 'Verify your email to view notifications' : 'Sign in to view notifications'}
             </p>
             <p className="text-[14px] text-[#606866] mt-1">
-              Track visit updates, incoming requests, and listing alerts in one place.
+              {unverified
+                ? `Enter the 6-digit verification code sent to ${user.email} to unlock visit and listing alerts.`
+                : 'Track visit updates, incoming requests, and listing alerts in one place.'}
             </p>
             <button
               type="button"
-              onClick={() => openAuth('signin')}
+              onClick={() => openAuth(unverified ? 'verify-email' : 'signin')}
               className="mt-4 h-11 px-6 rounded-lg bg-brand text-white text-[14px] font-semibold"
             >
-              Sign In
+              {unverified ? 'Verify Email' : 'Sign In'}
             </button>
           </div>
         </div>

@@ -178,7 +178,7 @@ export function Navbar() {
               <SkeletonAvatar size={30} shape="circle" />
               <Skeleton width={46} height={14} radius={5} className="hidden lg:block" />
             </div>
-          ) : user ? (
+          ) : user && user.emailVerified ? (
             <div className="rm-profile-wrap" ref={menuRef}>
               <button
                 ref={triggerRef}
@@ -261,9 +261,13 @@ export function Navbar() {
               )}
             </div>
           ) : (
-            <button type="button" className="signin" onClick={() => openAuth('signin')}>
+            <button
+              type="button"
+              className="signin"
+              onClick={() => openAuth(user ? 'verify-email' : 'signin')}
+            >
               <UserRound size={18} />
-              Sign In
+              {user ? 'Verify Email' : 'Sign In'}
             </button>
           )}
         </div>
