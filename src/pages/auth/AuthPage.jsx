@@ -38,6 +38,8 @@ export function AuthPage() {
   const email = authDraft.email;
   const password = authDraft.password;
   const acceptedTerms = Boolean(authDraft.acceptedTerms);
+  const acceptedPrivacy = Boolean(authDraft.acceptedPrivacy);
+  const allConsentsAccepted = acceptedTerms && acceptedPrivacy;
   const setDraftField = (field, value) =>
     setAuthDraft((prev) => ({ ...prev, [field]: value }));
   const setFullName = (val) => setDraftField('fullName', val);
@@ -45,6 +47,7 @@ export function AuthPage() {
   const setEmail = (val) => setDraftField('email', val);
   const setPassword = (val) => setDraftField('password', val);
   const setAcceptedTerms = (val) => setDraftField('acceptedTerms', Boolean(val));
+  const setAcceptedPrivacy = (val) => setDraftField('acceptedPrivacy', Boolean(val));
   const [pendingEmail, setPendingEmail] = useState(() => authDraft.email || '');
   const [showPass, setShowPass] = useState(false);
   // Email OTP (6 digits)
@@ -149,9 +152,9 @@ export function AuthPage() {
         setErrorMsg('Password must be 8 to 72 characters.');
         return;
       }
-      if (!acceptedTerms) {
+      if (!acceptedTerms || !acceptedPrivacy) {
         setErrorMsg(
-          'Please confirm you are 18 or older, agree to the Terms of Use, and have read the Privacy Policy.',
+          'Please tick both checkboxes to confirm you are 18+, agree to the Terms of Use, and have read the Privacy Policy.',
         );
         return;
       }
@@ -315,9 +318,9 @@ export function AuthPage() {
   const handleGoogleSuccess = async (credentialResponse) => {
     setErrorMsg('');
     setDuplicateEmailHint(false);
-    if (isSignUp && !acceptedTerms) {
+    if (isSignUp && !allConsentsAccepted) {
       setErrorMsg(
-        'Please confirm you are 18 or older, agree to the Terms of Use, and have read the Privacy Policy before continuing with Google.',
+        'Please tick both checkboxes above to agree to the Terms of Use and Privacy Policy before continuing with Google.',
       );
       return;
     }
@@ -581,40 +584,46 @@ export function AuthPage() {
                     )}
                   </div>
                   {isSignUp && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-start gap-2.5">
+                    <div className="auth-consent-list">
+                      <div className="auth-consent-item">
                         <input
-                          id="auth-legal-consent"
+                          id="auth-terms-consent"
                           type="checkbox"
                           checked={acceptedTerms}
                           onChange={(e) => {
                             setAcceptedTerms(e.target.checked);
-                            if (e.target.checked && errorMsg) {
+                            if (e.target.checked && acceptedPrivacy && errorMsg) {
                               setErrorMsg('');
                             }
                           }}
                           aria-required="true"
                           aria-invalid={Boolean(errorMsg && !acceptedTerms)}
-                          className="mt-0.5 w-4 h-4 shrink-0 rounded accent-[#0f513c] cursor-pointer"
                         />
-                        <label
-                          htmlFor="auth-legal-consent"
-                          className="text-[13px] leading-snug text-[#323c3a] cursor-pointer select-none"
-                        >
-                          I am 18 or older, I agree to the{' '}
-                          <button
-                            type="button"
-                            onClick={(e) => openLegalPolicy(e, 'terms')}
-                            className="font-semibold text-[#0f513c] underline underline-offset-2 hover:text-[#093927]"
-                          >
+                        <label htmlFor="auth-terms-consent">
+                          I am 18 or older and I agree to the{' '}
+                          <button type="button" onClick={(e) => openLegalPolicy(e, 'terms')}>
                             Terms of Use
-                          </button>{' '}
-                          and I have read the{' '}
-                          <button
-                            type="button"
-                            onClick={(e) => openLegalPolicy(e, 'privacy')}
-                            className="font-semibold text-[#0f513c] underline underline-offset-2 hover:text-[#093927]"
-                          >
+                          </button>
+                          .
+                        </label>
+                      </div>
+                      <div className="auth-consent-item">
+                        <input
+                          id="auth-privacy-consent"
+                          type="checkbox"
+                          checked={acceptedPrivacy}
+                          onChange={(e) => {
+                            setAcceptedPrivacy(e.target.checked);
+                            if (acceptedTerms && e.target.checked && errorMsg) {
+                              setErrorMsg('');
+                            }
+                          }}
+                          aria-required="true"
+                          aria-invalid={Boolean(errorMsg && !acceptedPrivacy)}
+                        />
+                        <label htmlFor="auth-privacy-consent">
+                          I have read the{' '}
+                          <button type="button" onClick={(e) => openLegalPolicy(e, 'privacy')}>
                             Privacy Policy
                           </button>
                           .
@@ -646,7 +655,7 @@ export function AuthPage() {
                     <div className="relative w-full flex justify-center">
                       <div
                         className={
-                          loading || (isSignUp && !acceptedTerms)
+                          loading || (isSignUp && !allConsentsAccepted)
                             ? 'pointer-events-none opacity-60'
                             : ''
                         }
@@ -660,12 +669,12 @@ export function AuthPage() {
                           width="360"
                         />
                       </div>
-                      {isSignUp && !acceptedTerms && !loading && (
+                      {isSignUp && !allConsentsAccepted && !loading && (
                         <button
                           type="button"
                           onClick={() =>
                             setErrorMsg(
-                              'Please tick the box above to confirm you are 18 or older and agree to the Terms of Use and Privacy Policy before signing up with Google.',
+                              'Please tick both checkboxes above to agree to the Terms of Use and Privacy Policy before signing up with Google.',
                             )
                           }
                           aria-label="Agree to the Terms of Use and Privacy Policy before signing up with Google"
@@ -674,9 +683,9 @@ export function AuthPage() {
                       )}
                     </div>
                     {isSignUp ? (
-                      !acceptedTerms && (
+                      !allConsentsAccepted && (
                         <p className="text-center text-[12px] text-[#606866]">
-                          Tick the checkbox above to enable email or Google sign-up.
+                          Tick both checkboxes above to enable email or Google sign-up.
                         </p>
                       )
                     ) : (

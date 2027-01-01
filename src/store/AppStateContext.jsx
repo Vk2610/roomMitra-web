@@ -211,6 +211,7 @@ export function createFreshAuthDraft() {
     email: '',
     password: '',
     acceptedTerms: false,
+    acceptedPrivacy: false,
   };
 }
 
