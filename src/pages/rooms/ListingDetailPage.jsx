@@ -25,6 +25,7 @@ import {
 export function ListingDetailPage() {
   const {
     user,
+    city,
     listings,
     searchResults = [],
     wishlistItems = [],

@@ -81,9 +81,9 @@ const THIRD_PARTY_SERVICES = [
     data: 'When you interact with the Google button, Google handles authentication and sends an ID token to RoomMitra.',
   },
   {
-    service: 'Cloudinary',
-    role: 'Hosting, compression, and resizing of public room photos, mess photos, and profile avatars.',
-    data: 'Publicly displayed image files uploaded to RoomMitra (served from res.cloudinary.com). Electricity bills are not intended for public Cloudinary URLs.',
+    service: 'Amazon Web Services (AWS S3 & CloudFront)',
+    role: 'Hosting and delivery of public room photos, mess photos, and profile avatars, plus private storage for owner verification electricity bills.',
+    data: 'Publicly displayed image files uploaded to RoomMitra (served via AWS S3 / CloudFront). Verification electricity bills are stored privately and accessed only via short-lived signed URLs.',
   },
   {
     service: 'OpenFreeMap & OpenStreetMap',
@@ -379,7 +379,7 @@ export function PrivacyPage() {
             <strong>What remains after deletion:</strong> Reviews you previously wrote remain on
             the relevant room or mess listings, shown under the name{' '}
             <strong>&ldquo;Deleted User&rdquo;</strong> so listing ratings remain accurate. Any
-            handling of previously uploaded media files on Cloudinary, verification bills, chat
+            handling of previously uploaded media files in cloud storage (AWS S3), verification bills, chat
             history transcripts, or server logs after deletion follows:{' '}
             <strong>[MEDIA &amp; BILL DELETION BEHAVIOUR]</strong> and{' '}
             <strong>[RETENTION PERIOD]</strong>.

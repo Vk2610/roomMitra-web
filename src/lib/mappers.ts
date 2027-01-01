@@ -14,7 +14,10 @@ import type {
 } from '../features/rooms/types';
 import type { VisitRequest } from '../features/visits/types';
 import type { MapMessPin } from '../types/geo';
-import { getCloudinaryUrl } from './cloudinary';
+
+function normalizeMediaUrl(url?: string | null): string {
+  return url ? url.trim() : '';
+}
 
 export function buildInitials(name: string | null | undefined): string {
   const raw = String(name || '').trim();
@@ -304,7 +307,7 @@ export function mapUserToUi(u: User): UiUser {
     emailVerified: isEmailVerified,
     initials: buildInitials(u.name),
     verified: isEmailVerified,
-    avatarUrl: getCloudinaryUrl(u.profilePictureUrl, 'avatar'),
+    avatarUrl: normalizeMediaUrl(u.profilePictureUrl),
   };
 }
 
@@ -375,13 +378,13 @@ export interface UiRoomListing {
 
 export function mapRoomToUi(
   r: RoomListing,
-  photoVariant: 'card' | 'detail' = 'card'
+  _photoVariant: 'card' | 'detail' = 'card'
 ): UiRoomListing {
   const photos: UiListingPhoto[] = (r.photos || []).map((p, idx) => ({
     id: p.id || `rp-${idx}`,
     label: p.label || `Photo ${idx + 1}`,
-    url: getCloudinaryUrl(p.imageUrl, photoVariant),
-    detailUrl: getCloudinaryUrl(p.imageUrl, 'detail'),
+    url: normalizeMediaUrl(p.imageUrl),
+    detailUrl: normalizeMediaUrl(p.imageUrl),
     uploadedBy: p.uploadedBy === 'TENANT' ? 'Tenant' : 'Owner',
     isCover: Boolean(p.isCover),
     displayOrder: p.displayOrder ?? idx,
@@ -512,8 +515,8 @@ export function mapMapPinToUi(pin: MapRoomPin): UiRoomListing {
           {
             id: `${pin.id}-cover`,
             label: pin.title,
-            url: getCloudinaryUrl(pin.coverPhotoUrl, 'card'),
-            detailUrl: getCloudinaryUrl(pin.coverPhotoUrl, 'detail'),
+            url: normalizeMediaUrl(pin.coverPhotoUrl),
+            detailUrl: normalizeMediaUrl(pin.coverPhotoUrl),
             uploadedBy: 'Owner',
             isCover: true,
             displayOrder: 0,
@@ -544,7 +547,7 @@ export interface UiMapMessPin {
 }
 
 export function mapMapMessPinToUi(pin: MapMessPin): UiMapMessPin {
-  const coverUrl = pin.coverPhotoUrl ? getCloudinaryUrl(pin.coverPhotoUrl, 'card') : '';
+  const coverUrl = normalizeMediaUrl(pin.coverPhotoUrl);
   const distKm =
     pin.distanceKm != null && Number.isFinite(Number(pin.distanceKm))
       ? Number(Number(pin.distanceKm).toFixed(1))
@@ -576,7 +579,7 @@ export function mapMapMessPinToUi(pin: MapMessPin): UiMapMessPin {
             id: `${pin.id}-mess-cover`,
             label: pin.name,
             url: coverUrl,
-            detailUrl: getCloudinaryUrl(pin.coverPhotoUrl, 'detail'),
+            detailUrl: coverUrl,
             uploadedBy: 'Mess Owner',
             isCover: true,
             displayOrder: 0,
@@ -635,8 +638,8 @@ export function mapMessToUi(m: MessListing): UiMessListing {
     photos: (m.photos || []).map((p, idx) => ({
       id: p.id || `mp-${idx}`,
       label: p.label || `Meal ${idx + 1}`,
-      url: getCloudinaryUrl(p.imageUrl, 'card'),
-      detailUrl: getCloudinaryUrl(p.imageUrl, 'detail'),
+      url: normalizeMediaUrl(p.imageUrl),
+      detailUrl: normalizeMediaUrl(p.imageUrl),
       uploadedBy: 'Mess Owner',
       isCover: idx === 0,
       displayOrder: p.displayOrder ?? idx,

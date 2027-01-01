@@ -1,6 +1,6 @@
-const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').trim();
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://api.roommitra.co.in').trim();
 
-export const API_BASE_URL: string = RAW_API_BASE.replace(/\/+$/, '') || 'http://localhost:8080';
+export const API_BASE_URL: string = RAW_API_BASE.replace(/\/+$/, '') || 'https://api.roommitra.co.in';
 
 const EXPLICIT_GRAPHQL_URL = (import.meta.env.VITE_GRAPHQL_URL || '').trim();
 export const GRAPHQL_ENDPOINT: string = EXPLICIT_GRAPHQL_URL || `${API_BASE_URL}/graphql`;
@@ -19,7 +19,7 @@ export function deriveWsUrl(httpBaseUrl: string): string {
   if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
     return `wss://${window.location.host}/ws`;
   }
-  return 'ws://localhost:8080/ws';
+  return 'wss://api.roommitra.co.in/ws';
 }
 
 export const WS_URL: string = deriveWsUrl(API_BASE_URL);

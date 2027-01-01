@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+Allow: /rooms
+Allow: /search
+Allow: /results
+Allow: /detail
+Allow: /map
+Allow: /mess
+Allow: /list-room
+Allow: /list-mess
+Allow: /about
+Allow: /auth
+Allow: /privacy
+Allow: /terms
+
+# Block authenticated-only / utility pages from crawlers
+Disallow: /inbox
+Disallow: /messages
+Disallow: /chat
+Disallow: /notifications
+Disallow: /alerts
+Disallow: /wishlist
+Disallow: /profile
+Disallow: /filter
+
+Sitemap: https://roommitra.co.in/sitemap.xml
